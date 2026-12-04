@@ -119,7 +119,7 @@
                 <button onclick="switchTab('ledger')" id="tab-ledger" class="tab-btn py-3 px-1 whitespace-nowrap">Ch 4: General Ledger</button>
                 <button onclick="switchTab('worksheet')" id="tab-worksheet" class="tab-btn py-3 px-1 whitespace-nowrap">Ch 6: 8-Column Work Sheet</button>
                 <button onclick="switchTab('statements')" id="tab-statements" class="tab-btn py-3 px-1 whitespace-nowrap">Ch 7: Financial Statements</button>
-                <button onclick="switchTab('closing')" id="tab-closing" class="tab-btn py-3 px-1 whitespace-nowrap">Ch 8: Closing & Trial Balances</button>
+                <button onclick="switchTab('closing')" id="tab-closing" class="tab-btn py-3 px-1 whitespace-nowrap">Ch 8: Post-Closing Trial Balance</button>
             </div>
         </nav>
 
@@ -181,7 +181,12 @@
             <section id="sec-journal" class="tab-content hidden">
                 <!-- Journal Entry Form -->
                 <div class="bg-white rounded-lg shadow p-6 mb-6 no-print">
-                    <h2 class="text-xl font-bold text-gray-800 mb-2">Journalize Transaction (Chapters 2–3)</h2>
+                    <div class="flex justify-between items-center mb-2">
+                        <h2 class="text-xl font-bold text-gray-800">Journalize Transaction (Chapters 2–3, 8)</h2>
+                        <button onclick="executeClosingEntries()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3 py-1.5 rounded shadow transition">
+                            🔒 Journalize & Post Closing Entries (Ch 8)
+                        </button>
+                    </div>
                     <p class="text-xs text-gray-500 mb-4">Enter balanced double-entry transactions. Special column entries (Cash & Sales) post via column totals at the end of the period.</p>
 
                     <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mb-4">
@@ -409,43 +414,14 @@
                 </div>
             </section>
 
-            <!-- TAB 6: CLOSING ENTRIES & POST-CLOSING TRIAL BALANCE -->
+            <!-- TAB 6: POST-CLOSING TRIAL BALANCE ONLY -->
             <section id="sec-closing" class="tab-content hidden">
-                <div class="bg-white rounded-lg shadow p-6 mb-6">
-                    <div class="flex justify-between items-center mb-4">
-                        <div>
-                            <h2 class="text-xl font-bold text-gray-800">Closing Journal Entries (Chapter 8)</h2>
-                            <p class="text-xs text-gray-500">Four-step closing process: Close Revenue, Close Expenses (combined credit), Close Income Summary, Close Drawing.</p>
-                        </div>
-                        <button onclick="executeClosingEntries()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2 rounded shadow">
-                            🔒 Execute Closing Entries
-                        </button>
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full border text-xs font-mono">
-                            <thead class="bg-gray-100">
-                                <tr>
-                                    <th class="border px-3 py-1 text-left">Date</th>
-                                    <th class="border px-3 py-1 text-left">Account Title / Description</th>
-                                    <th class="border px-3 py-1 text-center">Post Ref.</th>
-                                    <th class="border px-3 py-1 text-right">Debit</th>
-                                    <th class="border px-3 py-1 text-right">Credit</th>
-                                </tr>
-                            </thead>
-                            <tbody id="closing-journal-body" class="divide-y divide-gray-200">
-                                <tr><td colspan="5" class="text-center py-4 text-gray-400">Click "Execute Closing Entries" to calculate textbook closing steps.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- Post-Closing Trial Balance -->
                 <div class="bg-white rounded-lg shadow p-6">
                     <div class="text-center mb-6">
                         <h3 id="pctb-comp" class="text-lg font-bold text-gray-800">Enriquez Service Business</h3>
                         <h4 class="text-md font-semibold text-gray-600">POST-CLOSING TRIAL BALANCE</h4>
                         <p id="pctb-date" class="text-xs text-gray-500">August 31, 2026</p>
+                        <p class="text-xs text-gray-400 mt-1">Closing entries are journalized and posted directly in the Multi-Column Journal & General Ledger tabs.</p>
                     </div>
 
                     <div class="max-w-2xl mx-auto overflow-x-auto">
@@ -496,7 +472,6 @@
 
         let chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
         let dailyJournalRecords = [];
-        let closingEntriesList = [];
         let globalConfig = {
             company: 'Enriquez Service Business',
             owner: 'Michael Enriquez',
@@ -521,6 +496,7 @@
             renderJournalTable();
             renderWorksheet();
             renderStatements();
+            renderPostClosingTrialBalance();
             renderSidebarLists();
         }
 
@@ -621,7 +597,6 @@
             
             chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
             dailyJournalRecords = [];
-            closingEntriesList = [];
             
             autoSaveState();
             initApp();
@@ -859,9 +834,8 @@
                 const isCrCash = (rec.crCode === 110);
                 const isCrSales = (rec.crCode === 410);
 
-                // Single-line formatting for special column entries (Cash & Sales)
                 const isCashSale = (isDrCash && isCrSales);
-                const isSingleLine = (isDrCash || isCrCash || isCrSales) && !(isDrCash && isCrCash);
+                const isSingleLine = (isDrCash || isCrCash || isCrSales) && !(isDrCash && isDrCash);
 
                 if (isSingleLine) {
                     let displayTitle = '';
@@ -929,7 +903,7 @@
             document.getElementById('j-tot-sales-cr').innerText = `$${totSalesCr.toFixed(2)}`;
         }
 
-        // 6. GENERAL LEDGERS (Chapter 4) - Textbook Special Column Totals Posting
+        // 6. GENERAL LEDGERS (Chapter 4)
         function recalculateLedgers() {
             chartOfAccounts.forEach(a => a.balance = 0);
 
@@ -947,18 +921,15 @@
             let salesTotalCredit = 0;
             let lastDate = '';
 
-            // 1. Post General column accounts individually; accumulate special columns (Cash 110 & Sales 410)
             dailyJournalRecords.forEach(rec => {
                 lastDate = rec.date;
 
-                // Debit Posting
                 if (rec.drCode === 110) {
                     cashTotalDebit += rec.drAmt;
                 } else if (ledgerMap[rec.drCode]) {
                     postIndividualLedgerLine(ledgerMap[rec.drCode], rec.date, 'J1', rec.drAmt, 0);
                 }
 
-                // Credit Posting
                 if (rec.crCode === 110) {
                     cashTotalCredit += rec.crAmt;
                 } else if (rec.crCode === 410) {
@@ -968,7 +939,6 @@
                 }
             });
 
-            // 2. Post on-running column totals for Cash (110) and Sales (410) at the end of the journal
             const postDate = lastDate || new Date().toISOString().split('T')[0];
 
             if (cashTotalDebit > 0 && ledgerMap[110]) {
@@ -1243,7 +1213,6 @@
 
         // 9. CLOSING ENTRIES & POST-CLOSING TRIAL BALANCE (Chapter 8)
         function executeClosingEntries() {
-            closingEntriesList = [];
             const date = new Date().toISOString().split('T')[0];
 
             let totalRevenue = 0;
@@ -1258,46 +1227,29 @@
                 }
             });
 
-            closingEntriesList.push({ date, title: 'Sales (410)', ref: '330', dr: totalRevenue, cr: 0 });
-            closingEntriesList.push({ date, title: '  Income Summary', ref: '330', dr: 0, cr: totalRevenue });
+            // Push closing entries into dailyJournalRecords so they appear in Journal and Ledger tabs
+            dailyJournalRecords.push({ id: Date.now() + 1, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
 
-            closingEntriesList.push({ date, title: 'Income Summary', ref: '330', dr: totalExpenses, cr: 0 });
             expenses.forEach(e => {
-                closingEntriesList.push({ date, title: `  ${e.title}`, ref: e.code, dr: 0, cr: Math.abs(e.balance) });
+                dailyJournalRecords.push({ id: Date.now() + e.code, date, doc: 'Closing', drCode: 330, drAmt: Math.abs(e.balance), crCode: e.code, crAmt: Math.abs(e.balance) });
             });
 
             const netIncome = totalRevenue - totalExpenses;
             if (netIncome > 0) {
-                closingEntriesList.push({ date, title: 'Income Summary', ref: '310', dr: netIncome, cr: 0 });
-                closingEntriesList.push({ date, title: `  ${globalConfig.owner}, Capital`, ref: '310', dr: 0, cr: netIncome });
+                dailyJournalRecords.push({ id: Date.now() + 2, date, doc: 'Closing', drCode: 330, drAmt: netIncome, crCode: 310, crAmt: netIncome });
             }
 
             const drawing = Math.abs(chartOfAccounts.find(a => a.code === 320)?.balance || 0);
             if (drawing > 0) {
-                closingEntriesList.push({ date, title: `${globalConfig.owner}, Capital`, ref: '320', dr: drawing, cr: 0 });
-                closingEntriesList.push({ date, title: `  ${globalConfig.owner}, Drawing`, ref: '320', dr: 0, cr: drawing });
+                dailyJournalRecords.push({ id: Date.now() + 3, date, doc: 'Closing', drCode: 310, drAmt: drawing, crCode: 320, crAmt: drawing });
             }
 
-            renderClosingTable();
+            recalculateLedgers();
+            renderJournalTable();
             renderPostClosingTrialBalance();
             autoSaveState();
-            alert('Four-step closing entries generated successfully!');
-        }
-
-        function renderClosingTable() {
-            const tbody = document.getElementById('closing-journal-body');
-            tbody.innerHTML = '';
-            closingEntriesList.forEach(e => {
-                tbody.innerHTML += `
-                    <tr>
-                        <td class="border px-3 py-1 font-mono">${e.date}</td>
-                        <td class="border px-3 py-1 ${e.title.startsWith('  ') ? 'pl-6 text-gray-600' : 'font-bold'}">${e.title}</td>
-                        <td class="border px-3 py-1 text-center font-mono">${e.ref}</td>
-                        <td class="border px-3 py-1 text-right font-mono">${e.dr ? '$'+e.dr.toFixed(2) : ''}</td>
-                        <td class="border px-3 py-1 text-right font-mono">${e.cr ? '$'+e.cr.toFixed(2) : ''}</td>
-                    </tr>
-                `;
-            });
+            alert('Closing entries successfully journalized and posted to the General Journal and General Ledger tabs!');
+            switchTab('journal');
         }
 
         function renderPostClosingTrialBalance() {
@@ -1359,6 +1311,7 @@
             renderJournalTable();
             renderWorksheet();
             renderStatements();
+            renderPostClosingTrialBalance();
             autoSaveState();
             alert('Textbook sample transactions loaded and saved successfully!');
         }
