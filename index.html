@@ -182,7 +182,7 @@
                 <!-- Journal Entry Form -->
                 <div class="bg-white rounded-lg shadow p-6 mb-6 no-print">
                     <h2 class="text-xl font-bold text-gray-800 mb-2">Journalize Transaction (Chapters 2–3)</h2>
-                    <p class="text-xs text-gray-500 mb-4">Enter balanced double-entry transactions. General account changes use individual debit/credit lines.</p>
+                    <p class="text-xs text-gray-500 mb-4">Enter balanced double-entry transactions. Special column entries (Cash & Sales) post via column totals at the end of the period.</p>
 
                     <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mb-4">
                         <div>
@@ -242,7 +242,7 @@
                                     <th class="border px-2 py-1 bg-blue-50">Credit</th>
                                     <th class="border px-2 py-1 bg-green-50">Debit</th>
                                     <th class="border px-2 py-1 bg-green-50">Credit</th>
-                                    <th class="border px-2 py-1 bg-yellow-50">Credit</th>
+                                    <th class="border px-2 py-1 bg-yellow-50">Credit (410)</th>
                                 </tr>
                             </thead>
                             <tbody id="journal-table-body" class="divide-y divide-gray-200 font-mono">
@@ -268,7 +268,7 @@
                 <div class="flex justify-between items-center mb-4">
                     <div>
                         <h2 class="text-xl font-bold text-gray-800">General Ledger (Chapter 4)</h2>
-                        <p class="text-sm text-gray-500">Standard 4-Column Running Balance Accounts</p>
+                        <p class="text-sm text-gray-500">Standard 4-Column Running Balance Accounts (General accounts post individually; Cash & Sales post via journal column totals)</p>
                     </div>
                 </div>
                 <div id="ledger-container" class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -859,16 +859,17 @@
                 const isCrCash = (rec.crCode === 110);
                 const isCrSales = (rec.crCode === 410);
 
+                // Single-line formatting for special column entries (Cash & Sales)
                 const isCashSale = (isDrCash && isCrSales);
-                const isSingleLine = (isDrCash || isCrCash || isCrSales) && !((isDrCash && isCrCash));
-                
+                const isSingleLine = (isDrCash || isCrCash || isCrSales) && !(isDrCash && isCrCash);
+
                 if (isSingleLine) {
                     let displayTitle = '';
                     let postRefVal = '';
 
                     if (isCashSale) {
-                        displayTitle = '&check;';
-                        postRefVal = '&check;';
+                        displayTitle = 'Sales';
+                        postRefVal = '✓';
                     } else {
                         displayTitle = isDrCash ? crAcct.title : drAcct.title;
                         postRefVal = isDrCash ? rec.crCode : rec.drCode;
@@ -928,7 +929,7 @@
             document.getElementById('j-tot-sales-cr').innerText = `$${totSalesCr.toFixed(2)}`;
         }
 
-        // 6. GENERAL LEDGERS (Chapter 4)
+        // 6. GENERAL LEDGERS (Chapter 4) - Textbook Special Column Totals Posting
         function recalculateLedgers() {
             chartOfAccounts.forEach(a => a.balance = 0);
 
@@ -941,74 +942,81 @@
                 };
             });
 
+            let cashTotalDebit = 0;
+            let cashTotalCredit = 0;
+            let salesTotalCredit = 0;
+            let lastDate = '';
+
+            // 1. Post General column accounts individually; accumulate special columns (Cash 110 & Sales 410)
             dailyJournalRecords.forEach(rec => {
+                lastDate = rec.date;
+
                 // Debit Posting
-                if (ledgerMap[rec.drCode]) {
-                    const led = ledgerMap[rec.drCode];
-                    const acct = led.info;
-
-                    if (acct.normal === 'Debit') {
-                        led.signedBalance += rec.drAmt;
-                    } else {
-                        led.signedBalance -= rec.drAmt;
-                    }
-                    acct.balance = led.signedBalance;
-
-                    let balDr = 0, balCr = 0;
-                    if (acct.normal === 'Debit') {
-                        if (led.signedBalance >= 0) balDr = led.signedBalance;
-                        else balCr = Math.abs(led.signedBalance);
-                    } else {
-                        if (led.signedBalance >= 0) balCr = led.signedBalance;
-                        else balDr = Math.abs(led.signedBalance);
-                    }
-
-                    led.entries.push({
-                        date: rec.date,
-                        item: '',
-                        postRef: 'J1',
-                        dr: rec.drAmt,
-                        cr: 0,
-                        balDr: balDr,
-                        balCr: balCr
-                    });
+                if (rec.drCode === 110) {
+                    cashTotalDebit += rec.drAmt;
+                } else if (ledgerMap[rec.drCode]) {
+                    postIndividualLedgerLine(ledgerMap[rec.drCode], rec.date, 'J1', rec.drAmt, 0);
                 }
 
                 // Credit Posting
-                if (ledgerMap[rec.crCode]) {
-                    const led = ledgerMap[rec.crCode];
-                    const acct = led.info;
-
-                    if (acct.normal === 'Credit') {
-                        led.signedBalance += rec.crAmt;
-                    } else {
-                        led.signedBalance -= rec.crAmt;
-                    }
-                    acct.balance = led.signedBalance;
-
-                    let balDr = 0, balCr = 0;
-                    if (acct.normal === 'Credit') {
-                        if (led.signedBalance >= 0) balCr = led.signedBalance;
-                        else balDr = Math.abs(led.signedBalance);
-                    } else {
-                        if (led.signedBalance >= 0) balDr = led.signedBalance;
-                        else balCr = Math.abs(led.signedBalance);
-                    }
-
-                    led.entries.push({
-                        date: rec.date,
-                        item: '',
-                        postRef: 'J1',
-                        dr: 0,
-                        cr: rec.crAmt,
-                        balDr: balDr,
-                        balCr: balCr
-                    });
+                if (rec.crCode === 110) {
+                    cashTotalCredit += rec.crAmt;
+                } else if (rec.crCode === 410) {
+                    salesTotalCredit += rec.crAmt;
+                } else if (ledgerMap[rec.crCode]) {
+                    postIndividualLedgerLine(ledgerMap[rec.crCode], rec.date, 'J1', 0, rec.crAmt);
                 }
             });
 
+            // 2. Post on-running column totals for Cash (110) and Sales (410) at the end of the journal
+            const postDate = lastDate || new Date().toISOString().split('T')[0];
+
+            if (cashTotalDebit > 0 && ledgerMap[110]) {
+                postIndividualLedgerLine(ledgerMap[110], postDate, 'J1', cashTotalDebit, 0);
+            }
+            if (cashTotalCredit > 0 && ledgerMap[110]) {
+                postIndividualLedgerLine(ledgerMap[110], postDate, 'J1', 0, cashTotalCredit);
+            }
+            if (salesTotalCredit > 0 && ledgerMap[410]) {
+                postIndividualLedgerLine(ledgerMap[410], postDate, 'J1', 0, salesTotalCredit);
+            }
+
             renderLedgersUI(ledgerMap);
             renderChartOfAccounts();
+        }
+
+        function postIndividualLedgerLine(led, date, postRef, drAmt, crAmt) {
+            const acct = led.info;
+
+            if (drAmt > 0) {
+                if (acct.normal === 'Debit') led.signedBalance += drAmt;
+                else led.signedBalance -= drAmt;
+            }
+            if (crAmt > 0) {
+                if (acct.normal === 'Credit') led.signedBalance += crAmt;
+                else led.signedBalance -= crAmt;
+            }
+
+            acct.balance = led.signedBalance;
+
+            let balDr = 0, balCr = 0;
+            if (acct.normal === 'Debit') {
+                if (led.signedBalance >= 0) balDr = led.signedBalance;
+                else balCr = Math.abs(led.signedBalance);
+            } else {
+                if (led.signedBalance >= 0) balCr = led.signedBalance;
+                else balDr = Math.abs(led.signedBalance);
+            }
+
+            led.entries.push({
+                date: date,
+                item: '',
+                postRef: postRef,
+                dr: drAmt,
+                cr: crAmt,
+                balDr: balDr,
+                balCr: balCr
+            });
         }
 
         function renderLedgersUI(ledgerMap) {
