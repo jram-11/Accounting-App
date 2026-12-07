@@ -278,18 +278,16 @@
                         <p id="ws-period" class="text-xs text-gray-500">For Month Ended August 31, 2026</p>
                     </div>
 
-                    <!-- Adjusting Entries Inputs -->
+                    <!-- Adjusting Entries Inputs (Dynamic & Editable) -->
                     <div class="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded no-print">
-                        <h4 class="text-xs font-bold text-yellow-800 uppercase tracking-wider mb-2">Chapter 6 Adjustments Inputs</h4>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                            <div>
-                                <label class="block font-medium text-gray-700">Supplies Expense / Used ($)</label>
-                                <input type="number" step="0.01" id="adj-supplies" value="150.00" onchange="renderWorksheet(); renderStatements();" class="mt-1 border px-2 py-1 rounded w-full">
-                            </div>
-                            <div>
-                                <label class="block font-medium text-gray-700">Insurance Expired ($)</label>
-                                <input type="number" step="0.01" id="adj-insurance" value="200.00" onchange="renderWorksheet(); renderStatements();" class="mt-1 border px-2 py-1 rounded w-full">
-                            </div>
+                        <div class="flex justify-between items-center mb-3">
+                            <h4 class="text-xs font-bold text-yellow-800 uppercase tracking-wider">Chapter 6 Adjustments Inputs</h4>
+                            <button onclick="addAdjustmentRow()" class="bg-yellow-600 hover:bg-yellow-700 text-white text-xs px-2.5 py-1 rounded shadow transition">
+                                + Add Adjustment
+                            </button>
+                        </div>
+                        <div id="adjustments-list" class="space-y-2 text-xs">
+                            <!-- Dynamic editable adjustment rows render here -->
                         </div>
                     </div>
 
@@ -471,6 +469,10 @@
 
         let chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
         let dailyJournalRecords = [];
+        let worksheetAdjustments = [
+            { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
+            { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
+        ];
         let globalConfig = {
             company: 'Enriquez Service Business',
             owner: 'Michael Enriquez',
@@ -491,6 +493,7 @@
         function initApp() {
             ensureRequiredAdjustmentAccounts();
             buildDropdowns();
+            renderAdjustmentInputs();
             renderChartOfAccounts();
             recalculateLedgers();
             renderJournalTable();
@@ -520,8 +523,7 @@
                 chartOfAccounts,
                 dailyJournalRecords,
                 globalConfig,
-                adjSupplies: document.getElementById('adj-supplies')?.value || "150.00",
-                adjInsurance: document.getElementById('adj-insurance')?.value || "200.00"
+                worksheetAdjustments
             };
 
             savedProjects[currentProjectName] = state;
@@ -564,9 +566,10 @@
             document.getElementById('cfg-owner-name').value = globalConfig.owner;
             document.getElementById('cfg-period-date').value = globalConfig.dateStr;
 
-            if (data.adjSupplies !== undefined) document.getElementById('adj-supplies').value = data.adjSupplies;
-            if (data.adjInsurance !== undefined) document.getElementById('adj-insurance').value = data.adjInsurance;
-
+            worksheetAdjustments = data.worksheetAdjustments || [
+              { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
+              { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
+              ];
             updateGlobalConfig(false);
         }
 
@@ -1214,14 +1217,83 @@
             });
         }
 
+       function renderAdjustmentInputs() {
+            const container = document.getElementById('adjustments-list');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const expenseOptions = chartOfAccounts.filter(a => a.type === 'Expense');
+            const assetOptions = chartOfAccounts.filter(a => a.type === 'Asset');
+
+            worksheetAdjustments.forEach((adj, idx) => {
+                const drOpts = expenseOptions.map(a =>
+                    `<option value="${a.code}" ${a.code === adj.drCode ? 'selected' : ''}>${a.code} - ${a.title}</option>`
+                ).join('');
+
+                const crOpts = assetOptions.map(a =>
+                    `<option value="${a.code}" ${a.code === adj.crCode ? 'selected' : ''}>${a.code} - ${a.title}</option>`
+                ).join('');
+
+                container.innerHTML += `
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center bg-white p-2 rounded border border-yellow-200">
+                        <div class="md:col-span-4">
+                            <label class="block text-[10px] font-bold text-gray-500 uppercase">Debit (Expense)</label>
+                            <select onchange="updateAdjustmentRow(${idx}, 'drCode', parseInt(this.value))" class="border px-2 py-1 rounded w-full">
+                                ${drOpts}
+                            </select>
+                        </div>
+                        <div class="md:col-span-4">
+                            <label class="block text-[10px] font-bold text-gray-500 uppercase">Credit (Asset)</label>
+                            <select onchange="updateAdjustmentRow(${idx}, 'crCode', parseInt(this.value))" class="border px-2 py-1 rounded w-full">
+                                ${crOpts}
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[10px] font-bold text-gray-500 uppercase">Amount ($)</label>
+                            <input type="number" step="0.01" value="${adj.amount.toFixed(2)}" onchange="updateAdjustmentRow(${idx}, 'amount', parseFloat(this.value) || 0)" class="border px-2 py-1 rounded w-full font-mono">
+                        </div>
+                        <div class="md:col-span-1 text-right pt-3">
+                            <button onclick="removeAdjustmentRow(${idx})" title="Remove Adjustment" class="text-red-500 hover:text-red-700 font-bold px-2 py-1">✕</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function addAdjustmentRow() {
+            const firstExp = chartOfAccounts.find(a => a.type === 'Expense')?.code || 540;
+            const firstAsset = chartOfAccounts.find(a => a.type === 'Asset' && a.code !== 110)?.code || 140;
+            worksheetAdjustments.push({ id: Date.now(), drCode: firstExp, crCode: firstAsset, amount: 0 });
+            renderAdjustmentInputs();
+            renderWorksheet();
+            renderStatements();
+            autoSaveState();
+        }
+
+        function updateAdjustmentRow(index, field, value) {
+            worksheetAdjustments[index][field] = value;
+            renderWorksheet();
+            renderStatements();
+            renderPostClosingTrialBalance();
+            autoSaveState();
+        }
+
+        function removeAdjustmentRow(index) {
+            worksheetAdjustments.splice(index, 1);
+            renderAdjustmentInputs();
+            renderWorksheet();
+            renderStatements();
+            renderPostClosingTrialBalance();
+            autoSaveState();
+        }
+        
         // 7. WORK SHEET ENGINE (Chapter 6)
         function renderWorksheet() {
             const tbody = document.getElementById('worksheet-body');
             tbody.innerHTML = '';
 
             const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
-            const adjSupplies = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
-            const adjInsurance = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
+            const activeAdjustments = adjustmentsAlreadyPosted ? [] : worksheetAdjustments;
 
             let totTbDr = 0, totTbCr = 0;
             let totAdjDr = 0, totAdjCr = 0;
