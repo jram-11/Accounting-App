@@ -845,8 +845,24 @@
             tbody.innerHTML = '';
 
             let totGenDr = 0, totGenCr = 0, totCashDr = 0, totCashCr = 0, totSalesCr = 0;
+            let subtotalPrinted = false;
 
             dailyJournalRecords.forEach(rec => {
+                // If we hit adjusting/closing headers and haven't printed the subtotal row yet, insert Totals row right above
+                if (rec.isHeader && !subtotalPrinted) {
+                    subtotalPrinted = true;
+                    tbody.innerHTML += `
+                        <tr class="bg-gray-200 font-bold font-mono border-t-2 border-b-2 border-gray-400">
+                            <td colspan="4" class="border px-2 py-2 text-right">Totals:</td>
+                            <td class="border px-2 py-2">$${totGenDr.toFixed(2)}</td>
+                            <td class="border px-2 py-2">$${totGenCr.toFixed(2)}</td>
+                            <td class="border px-2 py-2">$${totCashDr.toFixed(2)}</td>
+                            <td class="border px-2 py-2">$${totCashCr.toFixed(2)}</td>
+                            <td class="border px-2 py-2">$${totSalesCr.toFixed(2)}</td>
+                        </tr>
+                    `;
+                }
+
                 // Dedicated section header row (ADJUSTING ENTRIES / CLOSING ENTRIES)
                 if (rec.isHeader) {
                     tbody.innerHTML += `
