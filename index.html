@@ -160,8 +160,8 @@
                     <div class="mt-6 border-t pt-4">
                         <h3 class="text-md font-semibold text-gray-700 mb-2">Add New Custom Account</h3>
                         <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                            <input type="number" id="new-acct-code" placeholder="Account No. (e.g. 540)" class="border px-3 py-1.5 rounded text-sm">
-                            <input type="text" id="new-acct-title" placeholder="Account Name (e.g. Rent Expense)" class="border px-3 py-1.5 rounded text-sm">
+                            <input type="number" id="new-acct-code" placeholder="Account No. (e.g. 560)" class="border px-3 py-1.5 rounded text-sm">
+                            <input type="text" id="new-acct-title" placeholder="Account Name (e.g. Misc. Expense)" class="border px-3 py-1.5 rounded text-sm">
                             <select id="new-acct-type" class="border px-3 py-1.5 rounded text-sm">
                                 <option value="Asset">Asset (100)</option>
                                 <option value="Liability">Liability (200)</option>
@@ -293,11 +293,11 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                             <div>
                                 <label class="block font-medium text-gray-700">Supplies Expense / Used ($)</label>
-                                <input type="number" id="adj-supplies" value="150.00" onchange="renderWorksheet()" class="mt-1 border px-2 py-1 rounded w-full">
+                                <input type="number" step="0.01" id="adj-supplies" value="150.00" onchange="renderWorksheet(); renderStatements();" class="mt-1 border px-2 py-1 rounded w-full">
                             </div>
                             <div>
                                 <label class="block font-medium text-gray-700">Insurance Expired ($)</label>
-                                <input type="number" id="adj-insurance" value="200.00" onchange="renderWorksheet()" class="mt-1 border px-2 py-1 rounded w-full">
+                                <input type="number" step="0.01" id="adj-insurance" value="200.00" onchange="renderWorksheet(); renderStatements();" class="mt-1 border px-2 py-1 rounded w-full">
                             </div>
                         </div>
                     </div>
@@ -411,18 +411,23 @@
                 </div>
             </section>
 
-            <!-- TAB 6: POST-CLOSING TRIAL BALANCE ONLY -->
+            <!-- TAB 6: POST-CLOSING TRIAL BALANCE & CHAPTER 8 ACTIONS -->
             <section id="sec-closing" class="tab-content hidden">
                 <div class="bg-white rounded-lg shadow p-6">
-                    <div class="flex justify-between items-center mb-4 pb-4 border-b">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 pb-4 border-b gap-3">
                         <div>
                             <h3 id="pctb-comp" class="text-lg font-bold text-gray-800">Enriquez Service Business</h3>
                             <h4 class="text-md font-semibold text-gray-600">POST-CLOSING TRIAL BALANCE</h4>
                             <p id="pctb-date" class="text-xs text-gray-500">August 31, 2026</p>
                         </div>
-                        <button onclick="executeClosingEntries()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2 rounded shadow transition">
-                            🔒 Journalize & Post Closing Entries (Ch 8)
-                        </button>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="executeAdjustingEntries()" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs px-4 py-2 rounded shadow transition">
+                                📝 Journalize & Post Adjusting Entries (Ch 8)
+                            </button>
+                            <button onclick="executeClosingEntries()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2 rounded shadow transition">
+                                🔒 Journalize & Post Closing Entries (Ch 8)
+                            </button>
+                        </div>
                     </div>
 
                     <div class="max-w-2xl mx-auto overflow-x-auto">
@@ -467,8 +472,10 @@
             { code: 330, title: 'Income Summary', type: "Owner's Equity", normal: 'Credit', balance: 0 },
             { code: 410, title: 'Sales', type: 'Revenue', normal: 'Credit', balance: 0 },
             { code: 510, title: 'Advertising Expense', type: 'Expense', normal: 'Debit', balance: 0 },
-            { code: 520, title: 'Rent Expense', type: 'Expense', normal: 'Debit', balance: 0 },
-            { code: 530, title: 'Utilities Expense', type: 'Expense', normal: 'Debit', balance: 0 }
+            { code: 520, title: 'Insurance Expense', type: 'Expense', normal: 'Debit', balance: 0 },
+            { code: 530, title: 'Rent Expense', type: 'Expense', normal: 'Debit', balance: 0 },
+            { code: 540, title: 'Supplies Expense', type: 'Expense', normal: 'Debit', balance: 0 },
+            { code: 550, title: 'Utilities Expense', type: 'Expense', normal: 'Debit', balance: 0 }
         ];
 
         let chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
@@ -491,6 +498,7 @@
         });
 
         function initApp() {
+            ensureRequiredAdjustmentAccounts();
             buildDropdowns();
             renderChartOfAccounts();
             recalculateLedgers();
@@ -499,6 +507,19 @@
             renderStatements();
             renderPostClosingTrialBalance();
             renderSidebarLists();
+        }
+
+        // Ensure Supplies Expense & Insurance Expense exist in older saved projects
+        function ensureRequiredAdjustmentAccounts() {
+            const hasInsuranceExp = chartOfAccounts.some(a => a.title === 'Insurance Expense');
+            const hasSuppliesExp = chartOfAccounts.some(a => a.title === 'Supplies Expense');
+            if (!hasInsuranceExp) {
+                chartOfAccounts.push({ code: 520, title: 'Insurance Expense', type: 'Expense', normal: 'Debit', balance: 0 });
+            }
+            if (!hasSuppliesExp) {
+                chartOfAccounts.push({ code: 540, title: 'Supplies Expense', type: 'Expense', normal: 'Debit', balance: 0 });
+            }
+            chartOfAccounts.sort((a, b) => a.code - b.code);
         }
 
         // Auto Save Everything to LocalStorage
@@ -552,8 +573,8 @@
             document.getElementById('cfg-owner-name').value = globalConfig.owner;
             document.getElementById('cfg-period-date').value = globalConfig.dateStr;
 
-            if (data.adjSupplies) document.getElementById('adj-supplies').value = data.adjSupplies;
-            if (data.adjInsurance) document.getElementById('adj-insurance').value = data.adjInsurance;
+            if (data.adjSupplies !== undefined) document.getElementById('adj-supplies').value = data.adjSupplies;
+            if (data.adjInsurance !== undefined) document.getElementById('adj-insurance').value = data.adjInsurance;
 
             updateGlobalConfig(false);
         }
@@ -634,7 +655,6 @@
         }
 
         function renderSidebarLists() {
-            // Render Projects List
             const pContainer = document.getElementById('saved-projects-list');
             pContainer.innerHTML = '';
             Object.keys(savedProjects).forEach(pName => {
@@ -647,7 +667,6 @@
                 `;
             });
 
-            // Render Snapshots List
             const sContainer = document.getElementById('saved-snapshots-list');
             sContainer.innerHTML = '';
             if (savedSnapshots.length === 0) {
@@ -828,12 +847,12 @@
             let totGenDr = 0, totGenCr = 0, totCashDr = 0, totCashCr = 0, totSalesCr = 0;
 
             dailyJournalRecords.forEach(rec => {
-                // Dedicated header row for Closing Entries section
+                // Dedicated section header row (ADJUSTING ENTRIES / CLOSING ENTRIES)
                 if (rec.isHeader) {
                     tbody.innerHTML += `
                         <tr class="bg-amber-50/80">
                             <td class="border px-2 py-1.5 font-semibold text-amber-900">${rec.date || ''}</td>
-                            <td class="border px-2 py-1.5 text-center font-sans font-bold tracking-wide text-amber-900 uppercase">Closing Entries</td>
+                            <td class="border px-2 py-1.5 text-center font-sans font-bold tracking-wide text-amber-900 uppercase">${rec.headerTitle || 'Closing Entries'}</td>
                             <td class="border px-2 py-1.5"></td>
                             <td class="border px-2 py-1.5"></td>
                             <td class="border px-2 py-1.5"></td>
@@ -846,24 +865,59 @@
                     return;
                 }
 
+                // Compound Entry (e.g., Closing all expenses to Income Summary ONCE)
+                if (rec.isCompound) {
+                    const drAcct = chartOfAccounts.find(a => a.code === rec.drCode);
+                    let html = `<tr>
+                        <td class="border px-2 py-1">${rec.date}</td>
+                        <td class="border px-2 py-1 text-left font-sans font-semibold">${drAcct.title}</td>
+                        <td class="border px-2 py-1">${rec.doc}</td>
+                        <td class="border px-2 py-1">${rec.drCode}</td>
+                        <td class="border px-2 py-1">$${rec.drAmt.toFixed(2)}</td>
+                        <td class="border px-2 py-1"></td>
+                        <td class="border px-2 py-1"></td>
+                        <td class="border px-2 py-1"></td>
+                        <td class="border px-2 py-1"></td>
+                    </tr>`;
+                    totGenDr += rec.drAmt;
+
+                    rec.credits.forEach(crItem => {
+                        const crAcct = chartOfAccounts.find(a => a.code === crItem.crCode);
+                        html += `<tr>
+                            <td class="border px-2 py-1"></td>
+                            <td class="border px-2 py-1 text-left font-sans pl-6 text-gray-600">${crAcct.title}</td>
+                            <td class="border px-2 py-1">${rec.doc}</td>
+                            <td class="border px-2 py-1">${crItem.crCode}</td>
+                            <td class="border px-2 py-1"></td>
+                            <td class="border px-2 py-1">$${crItem.crAmt.toFixed(2)}</td>
+                            <td class="border px-2 py-1"></td>
+                            <td class="border px-2 py-1"></td>
+                            <td class="border px-2 py-1"></td>
+                        </tr>`;
+                        totGenCr += crItem.crAmt;
+                    });
+                    tbody.innerHTML += html;
+                    return;
+                }
+
                 const drAcct = chartOfAccounts.find(a => a.code === rec.drCode);
                 const crAcct = chartOfAccounts.find(a => a.code === rec.crCode);
 
                 const isDrCash = (rec.drCode === 110);
                 const isCrCash = (rec.crCode === 110);
                 const isCrSales = (rec.crCode === 410);
-                const isClosing = (rec.doc === 'Closing');
+                const isSpecialEntry = (rec.doc === 'Closing' || rec.doc === 'Adjusting');
 
-                // Century 21 Rule: Closing entries ALWAYS use 2 lines in General Debit/Credit columns
-                const isCashSale = (!isClosing && isDrCash && isCrSales);
-                const isSingleLine = (!isClosing && (isDrCash || isCrCash || isCrSales));
+                // Century 21 Rule: Adjusting & Closing entries ALWAYS use 2 lines in General Debit/Credit columns
+                const isCashSale = (!isSpecialEntry && isDrCash && isCrSales);
+                const isSingleLine = (!isSpecialEntry && (isDrCash || isCrCash || isCrSales));
 
                 if (isSingleLine) {
                     let displayTitle = '';
                     let postRefVal = '';
 
                     if (isCashSale) {
-                        displayTitle = '✓';
+                        displayTitle = 'Sales';
                         postRefVal = '✓';
                     } else if (isDrCash) {
                         displayTitle = crAcct.title;
@@ -876,9 +930,6 @@
                         postRefVal = rec.drCode;
                     }
 
-                    // Strict Century 21 Column Routing:
-                    // - Cash Debit: amount goes to CASH Debit, credit account goes to GENERAL Credit (unless Cash Sale -> SALES Credit)
-                    // - Cash Credit: amount goes to CASH Credit, debit account goes to GENERAL Debit
                     const genDrCell = (!isDrCash) ? '$' + rec.drAmt.toFixed(2) : '';
                     const genCrCell = (!isCrCash && !isCrSales) ? '$' + rec.crAmt.toFixed(2) : '';
                     const cashDrCell = (isDrCash || isCashSale) ? '$' + rec.drAmt.toFixed(2) : '';
@@ -924,11 +975,11 @@
                     tbody.innerHTML += row1 + row2;
                 }
 
-                if (!isClosing && rec.drCode === 110) totCashDr += rec.drAmt;
+                if (!isSpecialEntry && rec.drCode === 110) totCashDr += rec.drAmt;
                 else totGenDr += rec.drAmt;
 
-                if (!isClosing && rec.crCode === 110) totCashCr += rec.crAmt;
-                else if (!isClosing && rec.crCode === 410) totSalesCr += rec.crAmt;
+                if (!isSpecialEntry && rec.crCode === 110) totCashCr += rec.crAmt;
+                else if (!isSpecialEntry && rec.crCode === 410) totSalesCr += rec.crAmt;
                 else totGenCr += rec.crAmt;
             });
 
@@ -960,17 +1011,30 @@
             dailyJournalRecords.forEach(rec => {
                 if (rec.isHeader) return;
                 lastDate = rec.date;
-                const isClosing = (rec.doc === 'Closing');
 
-                if (!isClosing && rec.drCode === 110) {
+                if (rec.isCompound) {
+                    if (ledgerMap[rec.drCode]) {
+                        postIndividualLedgerLine(ledgerMap[rec.drCode], rec.date, 'J1', rec.drAmt, 0);
+                    }
+                    rec.credits.forEach(crItem => {
+                        if (ledgerMap[crItem.crCode]) {
+                            postIndividualLedgerLine(ledgerMap[crItem.crCode], rec.date, 'J1', 0, crItem.crAmt);
+                        }
+                    });
+                    return;
+                }
+
+                const isSpecialEntry = (rec.doc === 'Closing' || rec.doc === 'Adjusting');
+
+                if (!isSpecialEntry && rec.drCode === 110) {
                     cashTotalDebit += rec.drAmt;
                 } else if (ledgerMap[rec.drCode]) {
                     postIndividualLedgerLine(ledgerMap[rec.drCode], rec.date, 'J1', rec.drAmt, 0);
                 }
 
-                if (!isClosing && rec.crCode === 110) {
+                if (!isSpecialEntry && rec.crCode === 110) {
                     cashTotalCredit += rec.crAmt;
-                } else if (!isClosing && rec.crCode === 410) {
+                } else if (!isSpecialEntry && rec.crCode === 410) {
                     salesTotalCredit += rec.crAmt;
                 } else if (ledgerMap[rec.crCode]) {
                     postIndividualLedgerLine(ledgerMap[rec.crCode], rec.date, 'J1', 0, rec.crAmt);
@@ -1089,8 +1153,10 @@
             const tbody = document.getElementById('worksheet-body');
             tbody.innerHTML = '';
 
-            const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
-            const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
+            // If adjustments were already journalized & posted, don't double count them in the Work Sheet adjustments column
+            const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
+            const adjSupplies = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
+            const adjInsurance = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
 
             let totTbDr = 0, totTbCr = 0;
             let totAdjDr = 0, totAdjCr = 0;
@@ -1112,8 +1178,8 @@
                 let adjDr = 0, adjCr = 0;
                 if (acct.code === 140) adjCr = adjSupplies;
                 if (acct.code === 150) adjCr = adjInsurance;
-                if (acct.title.includes('Supplies Expense')) adjDr = adjSupplies;
-                if (acct.title.includes('Insurance Expense')) adjDr = adjInsurance;
+                if (acct.title === 'Supplies Expense') adjDr = adjSupplies;
+                if (acct.title === 'Insurance Expense') adjDr = adjInsurance;
 
                 totTbDr += tbDr; 
                 totTbCr += tbCr;
@@ -1171,7 +1237,7 @@
             const netIncome = totIncCr - totIncDr;
 
             document.getElementById('ws-netincome-row').innerHTML = `
-                <td class="border px-2 py-1 text-left font-bold font-sans">Net Income / Loss</td>
+                <td class="border px-2 py-1 text-left font-bold font-sans">${netIncome >= 0 ? 'Net Income' : 'Net Loss'}</td>
                 <td class="border px-2 py-1"></td><td class="border px-2 py-1"></td>
                 <td class="border px-2 py-1"></td><td class="border px-2 py-1"></td>
                 <td class="border px-2 py-1">${netIncome >= 0 ? '$'+netIncome.toFixed(2) : ''}</td>
@@ -1194,30 +1260,38 @@
             autoSaveState();
         }
 
-        // 8. FINANCIAL STATEMENTS (Chapter 7)
+        // 8. FINANCIAL STATEMENTS (Chapter 7 - Reflects Work Sheet Adjustments)
         function renderStatements() {
             const revContainer = document.getElementById('stmt-revenue-rows');
             const expContainer = document.getElementById('stmt-expense-rows');
             revContainer.innerHTML = '';
             expContainer.innerHTML = '';
 
+            const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
+            const adjSupplies = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
+            const adjInsurance = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
+
             let totalRev = 0, totalExp = 0;
 
             chartOfAccounts.filter(a => a.type === 'Revenue').forEach(a => {
-                let val = Math.abs(a.balance);
+                let val = a.balance;
                 totalRev += val;
                 revContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
             });
 
             chartOfAccounts.filter(a => a.type === 'Expense').forEach(a => {
-                let val = Math.abs(a.balance);
-                totalExp += val;
-                expContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
+                let val = a.balance;
+                if (a.title === 'Supplies Expense') val += adjSupplies;
+                if (a.title === 'Insurance Expense') val += adjInsurance;
+                if (val > 0) {
+                    totalExp += val;
+                    expContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
+                }
             });
 
             const netIncome = totalRev - totalExp;
             document.getElementById('stmt-total-expenses').innerText = `$${totalExp.toFixed(2)}`;
-            document.getElementById('stmt-net-income').innerText = `$${netIncome.toFixed(2)}`;
+            document.getElementById('stmt-net-income').innerText = `${netIncome < 0 ? '-' : ''}$${Math.abs(netIncome).toFixed(2)}`;
 
             const assetContainer = document.getElementById('stmt-asset-rows');
             const liabContainer = document.getElementById('stmt-liab-rows');
@@ -1227,13 +1301,15 @@
             let totalAssets = 0, totalLiab = 0;
 
             chartOfAccounts.filter(a => a.type === 'Asset').forEach(a => {
-                let val = Math.abs(a.balance);
+                let val = a.balance;
+                if (a.code === 140) val -= adjSupplies;
+                if (a.code === 150) val -= adjInsurance;
                 totalAssets += val;
                 assetContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
             });
 
             chartOfAccounts.filter(a => a.type === 'Liability').forEach(a => {
-                let val = Math.abs(a.balance);
+                let val = a.balance;
                 totalLiab += val;
                 liabContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
             });
@@ -1241,7 +1317,7 @@
             const capitalAcct = chartOfAccounts.find(a => a.code === 310) || { balance: 0 };
             const drawingAcct = chartOfAccounts.find(a => a.code === 320) || { balance: 0 };
             
-            const endingCapital = capitalAcct.balance + netIncome - Math.abs(drawingAcct.balance);
+            const endingCapital = capitalAcct.balance + netIncome - drawingAcct.balance;
 
             document.getElementById('stmt-total-assets').innerText = `$${totalAssets.toFixed(2)}`;
             document.getElementById('stmt-total-liab').innerText = `$${totalLiab.toFixed(2)}`;
@@ -1249,8 +1325,60 @@
             document.getElementById('stmt-total-liab-equity').innerText = `$${(totalLiab + endingCapital).toFixed(2)}`;
         }
 
-        // 9. CLOSING ENTRIES & POST-CLOSING TRIAL BALANCE (Chapter 8)
+        // 9. ADJUSTING & CLOSING ENTRIES & POST-CLOSING TRIAL BALANCE (Chapter 8)
+        function executeAdjustingEntries(silent = false) {
+            if (dailyJournalRecords.some(r => r.doc === 'Adjusting')) {
+                if (!silent) alert('Adjusting entries have already been journalized and posted!');
+                return;
+            }
+
+            const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
+            const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
+
+            if (adjSupplies <= 0 && adjInsurance <= 0) {
+                if (!silent) alert('No adjustments entered on the Work Sheet to journalize.');
+                return;
+            }
+
+            const date = new Date().toISOString().split('T')[0];
+            const supExpAcct = chartOfAccounts.find(a => a.title === 'Supplies Expense');
+            const insExpAcct = chartOfAccounts.find(a => a.title === 'Insurance Expense');
+
+            dailyJournalRecords.push({ id: Date.now(), isHeader: true, headerTitle: 'Adjusting Entries', date });
+
+            if (adjSupplies > 0 && supExpAcct) {
+                dailyJournalRecords.push({ id: Date.now() + 1, date, doc: 'Adjusting', drCode: supExpAcct.code, drAmt: adjSupplies, crCode: 140, crAmt: adjSupplies });
+            }
+            if (adjInsurance > 0 && insExpAcct) {
+                dailyJournalRecords.push({ id: Date.now() + 2, date, doc: 'Adjusting', drCode: insExpAcct.code, drAmt: adjInsurance, crCode: 150, crAmt: adjInsurance });
+            }
+
+            recalculateLedgers();
+            renderJournalTable();
+            renderWorksheet();
+            renderStatements();
+            renderPostClosingTrialBalance();
+            autoSaveState();
+
+            if (!silent) {
+                alert('Adjusting entries successfully journalized and posted to the Journal and General Ledger!');
+                switchTab('journal');
+            }
+        }
+
         function executeClosingEntries() {
+            if (dailyJournalRecords.some(r => r.doc === 'Closing')) {
+                alert('Closing entries have already been journalized and posted!');
+                return;
+            }
+
+            // Automatically journalize & post Work Sheet Adjusting Entries first if not yet posted
+            const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
+            const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
+            if (!dailyJournalRecords.some(r => r.doc === 'Adjusting') && (adjSupplies > 0 || adjInsurance > 0)) {
+                executeAdjustingEntries(true);
+            }
+
             const date = new Date().toISOString().split('T')[0];
 
             let totalRevenue = 0;
@@ -1258,38 +1386,55 @@
             let totalExpenses = 0;
 
             chartOfAccounts.forEach(a => {
-                if (a.type === 'Revenue') totalRevenue += Math.abs(a.balance);
-                if (a.type === 'Expense' && Math.abs(a.balance) > 0) {
+                if (a.type === 'Revenue') totalRevenue += a.balance;
+                if (a.type === 'Expense' && a.balance > 0) {
                     expenses.push(a);
-                    totalExpenses += Math.abs(a.balance);
+                    totalExpenses += a.balance;
                 }
             });
 
-            // Insert dedicated "Closing Entries" section row before journalizing closing entries
-            dailyJournalRecords.push({ id: Date.now(), isHeader: true, date });
+            // Insert dedicated "CLOSING ENTRIES" section row before journalizing closing entries
+            dailyJournalRecords.push({ id: Date.now() + 10, isHeader: true, headerTitle: 'Closing Entries', date });
 
-            // Push closing entries into dailyJournalRecords so they appear in Journal and Ledger tabs
-            dailyJournalRecords.push({ id: Date.now() + 1, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
-
-            expenses.forEach(e => {
-                dailyJournalRecords.push({ id: Date.now() + e.code, date, doc: 'Closing', drCode: 330, drAmt: Math.abs(e.balance), crCode: e.code, crAmt: Math.abs(e.balance) });
-            });
-
-            const netIncome = totalRevenue - totalExpenses;
-            if (netIncome > 0) {
-                dailyJournalRecords.push({ id: Date.now() + 2, date, doc: 'Closing', drCode: 330, drAmt: netIncome, crCode: 310, crAmt: netIncome });
+            // 1. Close Revenue to Income Summary
+            if (totalRevenue > 0) {
+                dailyJournalRecords.push({ id: Date.now() + 11, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
             }
 
-            const drawing = Math.abs(chartOfAccounts.find(a => a.code === 320)?.balance || 0);
+            // 2. Close ALL Expenses to Income Summary in ONE COMPOUND ENTRY (Income Summary debited ONCE!)
+            if (expenses.length > 0) {
+                dailyJournalRecords.push({
+                    id: Date.now() + 12,
+                    isCompound: true,
+                    date,
+                    doc: 'Closing',
+                    drCode: 330,
+                    drAmt: totalExpenses,
+                    credits: expenses.map(e => ({ crCode: e.code, crAmt: e.balance }))
+                });
+            }
+
+            // 3. Close Income Summary to Owner's Capital (Net Income or Net Loss)
+            const netIncome = totalRevenue - totalExpenses;
+            if (netIncome > 0) {
+                dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 330, drAmt: netIncome, crCode: 310, crAmt: netIncome });
+            } else if (netIncome < 0) {
+                dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 310, drAmt: Math.abs(netIncome), crCode: 330, crAmt: Math.abs(netIncome) });
+            }
+
+            // 4. Close Owner's Drawing to Owner's Capital
+            const drawing = chartOfAccounts.find(a => a.code === 320)?.balance || 0;
             if (drawing > 0) {
-                dailyJournalRecords.push({ id: Date.now() + 3, date, doc: 'Closing', drCode: 310, drAmt: drawing, crCode: 320, crAmt: drawing });
+                dailyJournalRecords.push({ id: Date.now() + 14, date, doc: 'Closing', drCode: 310, drAmt: drawing, crCode: 320, crAmt: drawing });
             }
 
             recalculateLedgers();
             renderJournalTable();
+            renderWorksheet();
+            renderStatements();
             renderPostClosingTrialBalance();
             autoSaveState();
-            alert('Closing entries successfully journalized and posted to the General Journal and General Ledger tabs!');
+            alert('Adjusting & Closing entries successfully journalized and posted!');
             switchTab('journal');
         }
 
@@ -1301,14 +1446,21 @@
 
             const permanentAccounts = chartOfAccounts.filter(a => a.type === 'Asset' || a.type === 'Liability' || a.code === 310);
 
-            const totalRev = chartOfAccounts.filter(a => a.type === 'Revenue').reduce((sum, a) => sum + Math.abs(a.balance), 0);
-            const totalExp = chartOfAccounts.filter(a => a.type === 'Expense').reduce((sum, a) => sum + Math.abs(a.balance), 0);
-            const drawing = Math.abs(chartOfAccounts.find(a => a.code === 320)?.balance || 0);
+            const isClosed = dailyJournalRecords.some(r => r.doc === 'Closing');
+            const isAdjusted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
+            const adjSupplies = isAdjusted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
+            const adjInsurance = isAdjusted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
+
+            const totalRev = chartOfAccounts.filter(a => a.type === 'Revenue').reduce((sum, a) => sum + a.balance, 0);
+            const totalExp = chartOfAccounts.filter(a => a.type === 'Expense').reduce((sum, a) => sum + a.balance, 0) + adjSupplies + adjInsurance;
+            const drawing = chartOfAccounts.find(a => a.code === 320)?.balance || 0;
             const netIncome = totalRev - totalExp;
 
             permanentAccounts.forEach(acct => {
                 let bal = acct.balance;
-                if (acct.code === 310) {
+                if (acct.code === 140) bal -= adjSupplies;
+                if (acct.code === 150) bal -= adjInsurance;
+                if (acct.code === 310 && !isClosed) {
                     bal = acct.balance + netIncome - drawing;
                 }
 
@@ -1341,7 +1493,7 @@
         function loadSampleTransactions() {
             dailyJournalRecords = [
                 { id: 1, date: '2026-08-01', doc: 'R1', drCode: 110, drAmt: 5000, crCode: 310, crAmt: 5000 },
-                { id: 2, date: '2026-08-03', doc: 'C1', drCode: 520, drAmt: 800, crCode: 110, crAmt: 800 },
+                { id: 2, date: '2026-08-03', doc: 'C1', drCode: 530, drAmt: 800, crCode: 110, crAmt: 800 },
                 { id: 3, date: '2026-08-05', doc: 'C2', drCode: 140, drAmt: 350, crCode: 110, crAmt: 350 },
                 { id: 4, date: '2026-08-10', doc: 'R2', drCode: 110, drAmt: 1200, crCode: 410, crAmt: 1200 },
                 { id: 5, date: '2026-08-15', doc: 'C3', drCode: 510, drAmt: 200, crCode: 110, crAmt: 200 },
