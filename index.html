@@ -692,16 +692,16 @@
             if (savedSnapshots.length === 0) {
                 sContainer.innerHTML = `<span class="text-[11px] text-slate-500 italic">No saved snapshots yet</span>`;
             } else {
-                savedSnapshots.forEach((snap, idx) => {
+                savedSnapshots.forEach((snap) => {
                     sContainer.innerHTML += `
-                        <div class="group relative flex flex-col bg-slate-800/60 hover:bg-slate-800 rounded p-1.5 mb-1 cursor-pointer transition border border-slate-700/50">
-                            <div class="flex items-center justify-between text-[11px] text-slate-300 hover:text-white" onclick="restoreSnapshot('${snap.proj}', '${snap.tab}')">
-                                <span class="truncate font-medium">📷 ${snap.name}</span>
-                                <span class="text-[10px] text-blue-400 group-hover:underline">Restore</span>
+                        <div class="group relative flex flex-col bg-slate-800/60 hover:bg-slate-800 rounded p-1.5 mb-1 transition border border-slate-700/50">
+                            <div class="flex items-center justify-between text-[11px] text-slate-300">
+                                <span class="truncate font-medium cursor-pointer hover:text-white" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')" title="Click to view screenshot">📷 ${snap.name}</span>
+                                <button onclick="restoreSnapshot('${snap.proj}', '${snap.tab}')" class="text-[10px] bg-blue-600 hover:bg-blue-700 text-white px-1.5 py-0.5 rounded transition shadow" title="Switch to this project and tab">Restore</button>
                             </div>
                             ${snap.image ? `
-                                <div class="mt-1.5 overflow-hidden rounded border border-slate-700 bg-slate-900 h-20 flex items-center justify-center">
-                                    <img src="${snap.image}" class="object-cover w-full h-full opacity-80 hover:opacity-100 transition transform hover:scale-105" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')" title="Click to view full size" />
+                                <div class="mt-1.5 overflow-hidden rounded border border-slate-700 bg-slate-900 h-20 flex items-center justify-center cursor-pointer" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')">
+                                    <img src="${snap.image}" class="object-cover w-full h-full opacity-80 hover:opacity-100 transition transform hover:scale-105" title="Click to view full size screenshot" />
                                 </div>
                             ` : ''}
                         </div>
@@ -723,7 +723,6 @@
                 </html>
             `);
         }
-
         // Export & Import JSON Backups
         function exportProjectJSON() {
             const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(savedProjects, null, 2));
