@@ -250,16 +250,6 @@
                             <tbody id="journal-table-body" class="divide-y divide-gray-200 font-mono">
                                 <!-- Populated Dynamically -->
                             </tbody>
-                            <tfoot class="bg-gray-100 font-bold font-mono">
-                                <tr id="journal-totals-row">
-                                    <td colspan="4" class="border px-2 py-2 text-right">Totals:</td>
-                                    <td id="j-tot-gen-dr" class="border px-2 py-2">$0.00</td>
-                                    <td id="j-tot-gen-cr" class="border px-2 py-2">$0.00</td>
-                                    <td id="j-tot-cash-dr" class="border px-2 py-2">$0.00</td>
-                                    <td id="j-tot-cash-cr" class="border px-2 py-2">$0.00</td>
-                                    <td id="j-tot-sales-cr" class="border px-2 py-2">$0.00</td>
-                                </tr>
-                            </tfoot>
                         </table>
                     </div>
                 </div>
@@ -895,6 +885,7 @@
                         <td class="border px-2 py-1"></td>
                         <td class="border px-2 py-1"></td>
                     </tr>`;
+                    totGenDr += rec.drAmt;
 
                     rec.credits.forEach(crItem => {
                         const crAcct = chartOfAccounts.find(a => a.code === crItem.crCode);
@@ -909,6 +900,7 @@
                             <td class="border px-2 py-1"></td>
                             <td class="border px-2 py-1"></td>
                         </tr>`;
+                        totGenCr += crItem.crAmt;
                     });
                     tbody.innerHTML += html;
                     return;
@@ -1006,12 +998,6 @@
                     }
                 }
             });
-
-            document.getElementById('j-tot-gen-dr').innerText = `$${totGenDr.toFixed(2)}`;
-            document.getElementById('j-tot-gen-cr').innerText = `$${totGenCr.toFixed(2)}`;
-            document.getElementById('j-tot-cash-dr').innerText = `$${totCashDr.toFixed(2)}`;
-            document.getElementById('j-tot-cash-cr').innerText = `$${totCashCr.toFixed(2)}`;
-            document.getElementById('j-tot-sales-cr').innerText = `$${totSalesCr.toFixed(2)}`;
         }
 
         // 6. GENERAL LEDGERS (Chapter 4)
