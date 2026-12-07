@@ -827,15 +827,35 @@
             let totGenDr = 0, totGenCr = 0, totCashDr = 0, totCashCr = 0, totSalesCr = 0;
 
             dailyJournalRecords.forEach(rec => {
+                // Dedicated header row for Closing Entries section
+                if (rec.isHeader) {
+                    tbody.innerHTML += `
+                        <tr class="bg-amber-50/80">
+                            <td class="border px-2 py-1.5 font-semibold text-amber-900">${rec.date || ''}</td>
+                            <td class="border px-2 py-1.5 text-center font-sans font-bold tracking-wide text-amber-900 uppercase">Closing Entries</td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                            <td class="border px-2 py-1.5"></td>
+                        </tr>
+                    `;
+                    return;
+                }
+
                 const drAcct = chartOfAccounts.find(a => a.code === rec.drCode);
                 const crAcct = chartOfAccounts.find(a => a.code === rec.crCode);
 
                 const isDrCash = (rec.drCode === 110);
                 const isCrCash = (rec.crCode === 110);
                 const isCrSales = (rec.crCode === 410);
+                const isClosing = (rec.doc === 'Closing');
 
-                const isCashSale = (isDrCash && isCrSales);
-                const isSingleLine = (isDrCash || isCrCash || isCrSales) && !(isDrCash && isDrCash);
+                // Century 21 Rule: Closing entries ALWAYS use 2 lines in General Debit/Credit columns (even Sales 410!)
+                const isCashSale = (!isClosing && isDrCash && isCrSales);
+                const isSingleLine = (!isClosing && (isDrCash || isCrCash || isCrSales));
 
                 if (isSingleLine) {
                     let displayTitle = '';
@@ -844,21 +864,35 @@
                     if (isCashSale) {
                         displayTitle = 'Sales';
                         postRefVal = '✓';
-                    } else {
-                        displayTitle = isDrCash ? crAcct.title : drAcct.title;
-                        postRefVal = isDrCash ? rec.crCode : rec.drCode;
+                    } else if (isDrCash) {
+                        displayTitle = crAcct.title;
+                        postRefVal = rec.crCode;
+                    } else if (isCrCash) {
+                        displayTitle = drAcct.title;
+                        postRefVal = rec.drCode;
+                    } else if (isCrSales) {
+                        displayTitle = drAcct.title;
+                        postRefVal = rec.drCode;
                     }
+
+                    // Strict Century 21 Column Routing:
+                    // Cash (110) NEVER goes in General Dr/Cr. Sales Credit (410) NEVER goes in General Cr.
+                    const genDrCell = (!isDrCash) ? '$' + rec.drAmt.toFixed(2) : '';
+                    const genCrCell = (!isCrCash && !isCrSales) ? '$' + rec.crAmt.toFixed(2) : '';
+                    const cashDrCell = isDrCash ? '$' + rec.drAmt.toFixed(2) : '';
+                    const cashCrCell = isCrCash ? '$' + rec.crAmt.toFixed(2) : '';
+                    const salesCrCell = isCrSales ? '$' + rec.crAmt.toFixed(2) : '';
 
                     let row = `<tr>
                         <td class="border px-2 py-1">${rec.date}</td>
                         <td class="border px-2 py-1 text-left font-sans font-semibold">${displayTitle}</td>
                         <td class="border px-2 py-1">${rec.doc}</td>
                         <td class="border px-2 py-1">${postRefVal}</td>
-                        <td class="border px-2 py-1">${!isDrCash && rec.drCode !== 410 && !isCashSale ? '$'+rec.drAmt.toFixed(2) : ''}</td>
-                        <td class="border px-2 py-1">${!isCrCash && !isCrSales ? '$'+rec.crAmt.toFixed(2) : ''}</td>
-                        <td class="border px-2 py-1">${isDrCash ? '$'+rec.drAmt.toFixed(2) : ''}</td>
-                        <td class="border px-2 py-1">${isCrCash ? '$'+rec.crAmt.toFixed(2) : ''}</td>
-                        <td class="border px-2 py-1">${isCrSales || isCashSale ? '$'+rec.crAmt.toFixed(2) : ''}</td>
+                        <td class="border px-2 py-1">${genDrCell}</td>
+                        <td class="border px-2 py-1">${genCrCell}</td>
+                        <td class="border px-2 py-1">${cashDrCell}</td>
+                        <td class="border px-2 py-1">${cashCrCell}</td>
+                        <td class="border px-2 py-1">${salesCrCell}</td>
                     </tr>`;
                     tbody.innerHTML += row;
                 } else {
@@ -888,11 +922,11 @@
                     tbody.innerHTML += row1 + row2;
                 }
 
-                if (rec.drCode === 110) totCashDr += rec.drAmt;
+                if (!isClosing && rec.drCode === 110) totCashDr += rec.drAmt;
                 else totGenDr += rec.drAmt;
 
-                if (rec.crCode === 110) totCashCr += rec.crAmt;
-                else if (rec.crCode === 410) totSalesCr += rec.crAmt;
+                if (!isClosing && rec.crCode === 110) totCashCr += rec.crAmt;
+                else if (!isClosing && rec.crCode === 410) totSalesCr += rec.crAmt;
                 else totGenCr += rec.crAmt;
             });
 
@@ -922,17 +956,19 @@
             let lastDate = '';
 
             dailyJournalRecords.forEach(rec => {
+                if (rec.isHeader) return;
                 lastDate = rec.date;
+                const isClosing = (rec.doc === 'Closing');
 
-                if (rec.drCode === 110) {
+                if (!isClosing && rec.drCode === 110) {
                     cashTotalDebit += rec.drAmt;
                 } else if (ledgerMap[rec.drCode]) {
                     postIndividualLedgerLine(ledgerMap[rec.drCode], rec.date, 'J1', rec.drAmt, 0);
                 }
 
-                if (rec.crCode === 110) {
+                if (!isClosing && rec.crCode === 110) {
                     cashTotalCredit += rec.crAmt;
-                } else if (rec.crCode === 410) {
+                } else if (!isClosing && rec.crCode === 410) {
                     salesTotalCredit += rec.crAmt;
                 } else if (ledgerMap[rec.crCode]) {
                     postIndividualLedgerLine(ledgerMap[rec.crCode], rec.date, 'J1', 0, rec.crAmt);
@@ -1226,6 +1262,9 @@
                     totalExpenses += Math.abs(a.balance);
                 }
             });
+
+            // Insert dedicated "Closing Entries" section row before journalizing closing entries
+            dailyJournalRecords.push({ id: Date.now(), isHeader: true, date });
 
             // Push closing entries into dailyJournalRecords so they appear in Journal and Ledger tabs
             dailyJournalRecords.push({ id: Date.now() + 1, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
