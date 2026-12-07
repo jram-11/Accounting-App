@@ -879,7 +879,6 @@
                         <td class="border px-2 py-1"></td>
                         <td class="border px-2 py-1"></td>
                     </tr>`;
-                    totGenDr += rec.drAmt;
 
                     rec.credits.forEach(crItem => {
                         const crAcct = chartOfAccounts.find(a => a.code === crItem.crCode);
@@ -894,7 +893,6 @@
                             <td class="border px-2 py-1"></td>
                             <td class="border px-2 py-1"></td>
                         </tr>`;
-                        totGenCr += crItem.crAmt;
                     });
                     tbody.innerHTML += html;
                     return;
@@ -975,12 +973,22 @@
                     tbody.innerHTML += row1 + row2;
                 }
 
-                if (!isSpecialEntry && rec.drCode === 110) totCashDr += rec.drAmt;
-                else totGenDr += rec.drAmt;
+                // Only accumulate totals for regular daily transactions (exclude headers, compound entries, adjusting, and closing)
+                if (!rec.isHeader && !rec.isCompound && rec.doc !== 'Adjusting' && rec.doc !== 'Closing') {
+                    if (rec.drCode === 110) {
+                        totCashDr += rec.drAmt;
+                    } else {
+                        totGenDr += rec.drAmt;
+                    }
 
-                if (!isSpecialEntry && rec.crCode === 110) totCashCr += rec.crAmt;
-                else if (!isSpecialEntry && rec.crCode === 410) totSalesCr += rec.crAmt;
-                else totGenCr += rec.crAmt;
+                    if (rec.crCode === 110) {
+                        totCashCr += rec.crAmt;
+                    } else if (rec.crCode === 410) {
+                        totSalesCr += rec.crAmt;
+                    } else {
+                        totGenCr += rec.crAmt;
+                    }
+                }
             });
 
             document.getElementById('j-tot-gen-dr').innerText = `$${totGenDr.toFixed(2)}`;
@@ -1153,7 +1161,6 @@
             const tbody = document.getElementById('worksheet-body');
             tbody.innerHTML = '';
 
-            // If adjustments were already journalized & posted, don't double count them in the Work Sheet adjustments column
             const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
             const adjSupplies = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
             const adjInsurance = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
@@ -1260,7 +1267,7 @@
             autoSaveState();
         }
 
-        // 8. FINANCIAL STATEMENTS (Chapter 7 - Reflects Work Sheet Adjustments)
+        // 8. FINANCIAL STATEMENTS (Chapter 7)
         function renderStatements() {
             const revContainer = document.getElementById('stmt-revenue-rows');
             const expContainer = document.getElementById('stmt-expense-rows');
@@ -1372,7 +1379,6 @@
                 return;
             }
 
-            // Automatically journalize & post Work Sheet Adjusting Entries first if not yet posted
             const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
             const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
             if (!dailyJournalRecords.some(r => r.doc === 'Adjusting') && (adjSupplies > 0 || adjInsurance > 0)) {
@@ -1393,15 +1399,12 @@
                 }
             });
 
-            // Insert dedicated "CLOSING ENTRIES" section row before journalizing closing entries
             dailyJournalRecords.push({ id: Date.now() + 10, isHeader: true, headerTitle: 'Closing Entries', date });
 
-            // 1. Close Revenue to Income Summary
             if (totalRevenue > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 11, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
             }
 
-            // 2. Close ALL Expenses to Income Summary in ONE COMPOUND ENTRY (Income Summary debited ONCE!)
             if (expenses.length > 0) {
                 dailyJournalRecords.push({
                     id: Date.now() + 12,
@@ -1414,7 +1417,6 @@
                 });
             }
 
-            // 3. Close Income Summary to Owner's Capital (Net Income or Net Loss)
             const netIncome = totalRevenue - totalExpenses;
             if (netIncome > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 330, drAmt: netIncome, crCode: 310, crAmt: netIncome });
@@ -1422,7 +1424,6 @@
                 dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 310, drAmt: Math.abs(netIncome), crCode: 330, crAmt: Math.abs(netIncome) });
             }
 
-            // 4. Close Owner's Drawing to Owner's Capital
             const drawing = chartOfAccounts.find(a => a.code === 320)?.balance || 0;
             if (drawing > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 14, date, doc: 'Closing', drCode: 310, drAmt: drawing, crCode: 320, crAmt: drawing });
