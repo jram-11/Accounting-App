@@ -148,6 +148,7 @@
                                     <th class="px-4 py-2 text-left font-semibold text-gray-700">Classification</th>
                                     <th class="px-4 py-2 text-left font-semibold text-gray-700">Normal Balance</th>
                                     <th class="px-4 py-2 text-right font-semibold text-gray-700">Current Balance</th>
+                                    <th class="px-4 py-2 text-center font-semibod text-gray-700">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="chart-table-body" class="divide-y divide-gray-200">
@@ -739,7 +740,14 @@
         function renderChartOfAccounts() {
             const tbody = document.getElementById('chart-table-body');
             tbody.innerHTML = '';
-            chartOfAccounts.forEach(acct => {
+
+            chartOfAccounts.forEach((acct, index) => {
+                // Allow deleting any account except core system accounts like Cash (110)
+                const isDeletable = acct.code !== 110;
+                const deleteBtn = isDeletable
+                    ? `<button onclick="deleteAccount(${index})" class="text-red-600 hover:text-red-800 text-xs font-semibold ml-2">Delete</button>`
+                    : '';
+
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td class="px-4 py-2 font-mono font-bold text-blue-600">${acct.code}</td>
@@ -747,11 +755,59 @@
                     <td class="px-4 py-2 text-gray-500">${acct.type}</td>
                     <td class="px-4 py-2 text-gray-500">${acct.normal}</td>
                     <td class="px-4 py-2 text-right font-mono">$${Math.abs(acct.balance || 0).toFixed(2)}</td>
+                    <td class="px-4 py-2 text-center">
+                        <button onclick="editAccount(${index})" class="text-blue-600 hover:text-blue-800 text-xs font-semibold">Edit</button>
+                        ${deleteBtn}
+                    </td>
                 `;
                 tbody.appendChild(tr);
             });
         }
 
+        function editAccount(index) {
+            const acct = chartOfAccounts[index];
+            const newTitle = prompt("Edit Account Title:", acct.title);
+            if (newTitle === null) return;
+
+            const newCode = prompt("Edit Account Code:", acct.code);
+            if (newCode === null) return;
+
+            acct.title = newTitle.trim();
+            acct.code = parseInt(newCode) || acct.code;
+            chartOfAccounts.sort((a, b) => a.code - b.code);
+
+            renderChartOfAccounts();
+            buildDropdowns();
+            recalculateLedgers();
+            autoSaveState();
+        }
+
+        function deleteAccount(index) {
+            const acct = chartOfAccounts[index];
+            if (!acct) return;
+
+            // Prevent deleting an account if it's currently used in journal records
+            const isUsed = dailyJournalRecords.some(rec =>
+                rec.drCode === acct.code ||
+                rec.crCode === acct.code ||
+                (rec.credits && rec.credits.some(c => c.crCode === acct.code))
+            );
+
+            if (isUsed) {
+                alert(`Cannot delete account "${acct.code} - ${acct.title}" because it is already used in journal entries.`);
+                return;
+            }
+
+            if (!confirm(`Delete account "${acct.code} - ${acct.title}"?`)) return;
+
+            chartOfAccounts.splice(index, 1);
+
+            renderChartOfAccounts();
+            buildDropdowns();
+            recalculateLedgers();
+            autoSaveState();
+        }
+        
         function buildDropdowns() {
             const drSelect = document.getElementById('j-debit-acct');
             const crSelect = document.getElementById('j-credit-acct');
