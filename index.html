@@ -148,7 +148,7 @@
                                     <th class="px-4 py-2 text-left font-semibold text-gray-700">Classification</th>
                                     <th class="px-4 py-2 text-left font-semibold text-gray-700">Normal Balance</th>
                                     <th class="px-4 py-2 text-right font-semibold text-gray-700">Current Balance</th>
-                                    <th class="px-4 py-2 text-center font-semibod text-gray-700">Actions</th>
+                                    <th class="px-4 py-2 text-center font-semibold text-gray-700">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="chart-table-body" class="divide-y divide-gray-200">
@@ -567,9 +567,10 @@
             document.getElementById('cfg-period-date').value = globalConfig.dateStr;
 
             worksheetAdjustments = data.worksheetAdjustments || [
-              { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
-              { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
-              ];
+                { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
+                { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
+            ];
+
             updateGlobalConfig(false);
         }
 
@@ -581,6 +582,10 @@
             currentProjectName = name.trim();
             chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
             dailyJournalRecords = [];
+            worksheetAdjustments = [
+                { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
+                { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
+            ];
             globalConfig = {
                 company: 'My Service Business',
                 owner: 'Owner Name',
@@ -613,6 +618,10 @@
             
             chartOfAccounts = JSON.parse(JSON.stringify(defaultAccounts));
             dailyJournalRecords = [];
+            worksheetAdjustments = [
+                { id: 1, drCode: 540, crCode: 140, amount: 150.00 },
+                { id: 2, drCode: 520, crCode: 150, amount: 200.00 }
+            ];
             
             autoSaveState();
             initApp();
@@ -745,8 +754,7 @@
             tbody.innerHTML = '';
 
             chartOfAccounts.forEach((acct, index) => {
-                // Allow deleting any account except core system accounts like Cash (110)
-                const isDeletable = acct.code !== 110;
+                const isDeletable = ![110, 310, 330, 410].includes(acct.code);
                 const deleteBtn = isDeletable
                     ? `<button onclick="deleteAccount(${index})" class="text-red-600 hover:text-red-800 text-xs font-semibold ml-2">Delete</button>`
                     : '';
@@ -769,19 +777,51 @@
 
         function editAccount(index) {
             const acct = chartOfAccounts[index];
-            const newTitle = prompt("Edit Account Title:", acct.title);
-            if (newTitle === null) return;
+            if (!acct) return;
 
-            const newCode = prompt("Edit Account Code:", acct.code);
-            if (newCode === null) return;
+            const newTitle = prompt("Edit Account Title:", acct.title);
+            if (newTitle === null || !newTitle.trim()) return;
+
+            const newCodeStr = prompt("Edit Account Code:", acct.code);
+            if (newCodeStr === null) return;
+
+            const oldCode = acct.code;
+            const newCode = parseInt(newCodeStr) || oldCode;
+
+            if (newCode !== oldCode && chartOfAccounts.some((a, i) => i !== index && a.code === newCode)) {
+                alert(`Account code ${newCode} already exists!`);
+                return;
+            }
 
             acct.title = newTitle.trim();
-            acct.code = parseInt(newCode) || acct.code;
+            acct.code = newCode;
             chartOfAccounts.sort((a, b) => a.code - b.code);
+
+            // Update references in journal records and worksheet adjustments if code changed
+            if (newCode !== oldCode) {
+                dailyJournalRecords.forEach(rec => {
+                    if (rec.drCode === oldCode) rec.drCode = newCode;
+                    if (rec.crCode === oldCode) rec.crCode = newCode;
+                    if (rec.credits) {
+                        rec.credits.forEach(c => {
+                            if (c.crCode === oldCode) c.crCode = newCode;
+                        });
+                    }
+                });
+                worksheetAdjustments.forEach(adj => {
+                    if (adj.drCode === oldCode) adj.drCode = newCode;
+                    if (adj.crCode === oldCode) adj.crCode = newCode;
+                });
+            }
 
             renderChartOfAccounts();
             buildDropdowns();
+            renderAdjustmentInputs();
             recalculateLedgers();
+            renderJournalTable();
+            renderWorksheet();
+            renderStatements();
+            renderPostClosingTrialBalance();
             autoSaveState();
         }
 
@@ -789,7 +829,6 @@
             const acct = chartOfAccounts[index];
             if (!acct) return;
 
-            // Prevent deleting an account if it's currently used in journal records
             const isUsed = dailyJournalRecords.some(rec =>
                 rec.drCode === acct.code ||
                 rec.crCode === acct.code ||
@@ -807,10 +846,14 @@
 
             renderChartOfAccounts();
             buildDropdowns();
+            renderAdjustmentInputs();
             recalculateLedgers();
+            renderWorksheet();
+            renderStatements();
+            renderPostClosingTrialBalance();
             autoSaveState();
         }
-        
+
         function buildDropdowns() {
             const drSelect = document.getElementById('j-debit-acct');
             const crSelect = document.getElementById('j-credit-acct');
@@ -833,12 +876,21 @@
                 return;
             }
 
+            if (chartOfAccounts.some(a => a.code === code)) {
+                alert(`Account code ${code} already exists!`);
+                return;
+            }
+
             const normal = (type === 'Asset' || type === 'Expense' || title.includes('Drawing')) ? 'Debit' : 'Credit';
             chartOfAccounts.push({ code, title, type, normal, balance: 0 });
             chartOfAccounts.sort((a, b) => a.code - b.code);
 
+            document.getElementById('new-acct-code').value = '';
+            document.getElementById('new-acct-title').value = '';
+
             renderChartOfAccounts();
             buildDropdowns();
+            renderAdjustmentInputs();
             recalculateLedgers();
             autoSaveState();
             alert(`Account ${code} - ${title} added successfully!`);
@@ -982,7 +1034,7 @@
                     let postRefVal = '';
 
                     if (isCashSale) {
-                        displayTitle = '✓';
+                        displayTitle = 'Sales';
                         postRefVal = '✓';
                     } else if (isDrCash) {
                         displayTitle = crAcct.title;
@@ -1057,6 +1109,19 @@
                     }
                 }
             });
+
+            if (!subtotalPrinted && dailyJournalRecords.length > 0) {
+                tbody.innerHTML += `
+                    <tr class="bg-gray-200 font-bold font-mono border-t-2 border-b-2 border-gray-400">
+                        <td colspan="4" class="border px-2 py-2 text-right">Totals:</td>
+                        <td class="border px-2 py-2">$${totGenDr.toFixed(2)}</td>
+                        <td class="border px-2 py-2">$${totGenCr.toFixed(2)}</td>
+                        <td class="border px-2 py-2">$${totCashDr.toFixed(2)}</td>
+                        <td class="border px-2 py-2">$${totCashCr.toFixed(2)}</td>
+                        <td class="border px-2 py-2">$${totSalesCr.toFixed(2)}</td>
+                    </tr>
+                `;
+            }
         }
 
         // 6. GENERAL LEDGERS (Chapter 4)
@@ -1217,7 +1282,8 @@
             });
         }
 
-       function renderAdjustmentInputs() {
+        // 7. WORK SHEET ENGINE (Chapter 6)
+        function renderAdjustmentInputs() {
             const container = document.getElementById('adjustments-list');
             if (!container) return;
             container.innerHTML = '';
@@ -1286,14 +1352,13 @@
             renderPostClosingTrialBalance();
             autoSaveState();
         }
-        
-        // 7. WORK SHEET ENGINE (Chapter 6)
+
         function renderWorksheet() {
             const tbody = document.getElementById('worksheet-body');
             tbody.innerHTML = '';
 
-            const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
-            const activeAdjustments = adjustmentsAlreadyPosted ? [] : worksheetAdjustments;
+            // Always display worksheet adjustments in the Adjustments columns
+            const activeAdjustments = worksheetAdjustments;
 
             let totTbDr = 0, totTbCr = 0;
             let totAdjDr = 0, totAdjCr = 0;
@@ -1313,10 +1378,10 @@
                 }
 
                 let adjDr = 0, adjCr = 0;
-                if (acct.code === 140) adjCr = adjSupplies;
-                if (acct.code === 150) adjCr = adjInsurance;
-                if (acct.title === 'Supplies Expense') adjDr = adjSupplies;
-                if (acct.title === 'Insurance Expense') adjDr = adjInsurance;
+                activeAdjustments.forEach(adj => {
+                    if (adj.drCode === acct.code) adjDr += adj.amount;
+                    if (adj.crCode === acct.code) adjCr += adj.amount;
+                });
 
                 totTbDr += tbDr; 
                 totTbCr += tbCr;
@@ -1397,16 +1462,14 @@
             autoSaveState();
         }
 
-        // 8. FINANCIAL STATEMENTS (Chapter 7)
+        // 8. FINANCIAL STATEMENTS (Chapter 7 - Reflects Work Sheet Adjustments)
         function renderStatements() {
             const revContainer = document.getElementById('stmt-revenue-rows');
             const expContainer = document.getElementById('stmt-expense-rows');
             revContainer.innerHTML = '';
             expContainer.innerHTML = '';
 
-            const adjustmentsAlreadyPosted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
-            const adjSupplies = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
-            const adjInsurance = adjustmentsAlreadyPosted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
+            const activeAdjustments = worksheetAdjustments;
 
             let totalRev = 0, totalExp = 0;
 
@@ -1418,8 +1481,9 @@
 
             chartOfAccounts.filter(a => a.type === 'Expense').forEach(a => {
                 let val = a.balance;
-                if (a.title === 'Supplies Expense') val += adjSupplies;
-                if (a.title === 'Insurance Expense') val += adjInsurance;
+                activeAdjustments.forEach(adj => {
+                    if (adj.drCode === a.code) val += adj.amount;
+                });
                 if (val > 0) {
                     totalExp += val;
                     expContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
@@ -1439,8 +1503,9 @@
 
             chartOfAccounts.filter(a => a.type === 'Asset').forEach(a => {
                 let val = a.balance;
-                if (a.code === 140) val -= adjSupplies;
-                if (a.code === 150) val -= adjInsurance;
+                activeAdjustments.forEach(adj => {
+                    if (adj.crCode === a.code) val -= adj.amount;
+                });
                 totalAssets += val;
                 assetContainer.innerHTML += `<div class="flex justify-between"><span>${a.title}</span><span>$${val.toFixed(2)}</span></div>`;
             });
@@ -1469,26 +1534,26 @@
                 return;
             }
 
-            const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
-            const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
-
-            if (adjSupplies <= 0 && adjInsurance <= 0) {
+            const validAdjustments = worksheetAdjustments.filter(a => a.amount > 0);
+            if (validAdjustments.length === 0) {
                 if (!silent) alert('No adjustments entered on the Work Sheet to journalize.');
                 return;
             }
 
             const date = new Date().toISOString().split('T')[0];
-            const supExpAcct = chartOfAccounts.find(a => a.title === 'Supplies Expense');
-            const insExpAcct = chartOfAccounts.find(a => a.title === 'Insurance Expense');
-
             dailyJournalRecords.push({ id: Date.now(), isHeader: true, headerTitle: 'Adjusting Entries', date });
 
-            if (adjSupplies > 0 && supExpAcct) {
-                dailyJournalRecords.push({ id: Date.now() + 1, date, doc: 'Adjusting', drCode: supExpAcct.code, drAmt: adjSupplies, crCode: 140, crAmt: adjSupplies });
-            }
-            if (adjInsurance > 0 && insExpAcct) {
-                dailyJournalRecords.push({ id: Date.now() + 2, date, doc: 'Adjusting', drCode: insExpAcct.code, drAmt: adjInsurance, crCode: 150, crAmt: adjInsurance });
-            }
+            validAdjustments.forEach((adj, idx) => {
+                dailyJournalRecords.push({
+                    id: Date.now() + idx + 1,
+                    date,
+                    doc: 'Adjusting',
+                    drCode: adj.drCode,
+                    drAmt: adj.amount,
+                    crCode: adj.crCode,
+                    crAmt: adj.amount
+                });
+            });
 
             recalculateLedgers();
             renderJournalTable();
@@ -1509,9 +1574,8 @@
                 return;
             }
 
-            const adjSupplies = parseFloat(document.getElementById('adj-supplies').value) || 0;
-            const adjInsurance = parseFloat(document.getElementById('adj-insurance').value) || 0;
-            if (!dailyJournalRecords.some(r => r.doc === 'Adjusting') && (adjSupplies > 0 || adjInsurance > 0)) {
+            // Automatically journalize & post Work Sheet Adjusting Entries first if not yet posted
+            if (!dailyJournalRecords.some(r => r.doc === 'Adjusting') && worksheetAdjustments.some(a => a.amount > 0)) {
                 executeAdjustingEntries(true);
             }
 
@@ -1529,12 +1593,15 @@
                 }
             });
 
+            // Insert dedicated "CLOSING ENTRIES" section row before journalizing closing entries
             dailyJournalRecords.push({ id: Date.now() + 10, isHeader: true, headerTitle: 'Closing Entries', date });
 
+            // 1. Close Revenue to Income Summary
             if (totalRevenue > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 11, date, doc: 'Closing', drCode: 410, drAmt: totalRevenue, crCode: 330, crAmt: totalRevenue });
             }
 
+            // 2. Close ALL Expenses to Income Summary in ONE COMPOUND ENTRY (Income Summary debited ONCE!)
             if (expenses.length > 0) {
                 dailyJournalRecords.push({
                     id: Date.now() + 12,
@@ -1547,6 +1614,7 @@
                 });
             }
 
+            // 3. Close Income Summary to Owner's Capital (Net Income or Net Loss)
             const netIncome = totalRevenue - totalExpenses;
             if (netIncome > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 330, drAmt: netIncome, crCode: 310, crAmt: netIncome });
@@ -1554,6 +1622,7 @@
                 dailyJournalRecords.push({ id: Date.now() + 13, date, doc: 'Closing', drCode: 310, drAmt: Math.abs(netIncome), crCode: 330, crAmt: Math.abs(netIncome) });
             }
 
+            // 4. Close Owner's Drawing to Owner's Capital
             const drawing = chartOfAccounts.find(a => a.code === 320)?.balance || 0;
             if (drawing > 0) {
                 dailyJournalRecords.push({ id: Date.now() + 14, date, doc: 'Closing', drCode: 310, drAmt: drawing, crCode: 320, crAmt: drawing });
@@ -1579,18 +1648,19 @@
 
             const isClosed = dailyJournalRecords.some(r => r.doc === 'Closing');
             const isAdjusted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
-            const adjSupplies = isAdjusted ? 0 : (parseFloat(document.getElementById('adj-supplies').value) || 0);
-            const adjInsurance = isAdjusted ? 0 : (parseFloat(document.getElementById('adj-insurance').value) || 0);
+            const activeAdjustments = worksheetAdjustments;
 
             const totalRev = chartOfAccounts.filter(a => a.type === 'Revenue').reduce((sum, a) => sum + a.balance, 0);
-            const totalExp = chartOfAccounts.filter(a => a.type === 'Expense').reduce((sum, a) => sum + a.balance, 0) + adjSupplies + adjInsurance;
+            const totalAdjExp = activeAdjustments.reduce((sum, adj) => sum + adj.amount, 0);
+            const totalExp = chartOfAccounts.filter(a => a.type === 'Expense').reduce((sum, a) => sum + a.balance, 0) + totalAdjExp;
             const drawing = chartOfAccounts.find(a => a.code === 320)?.balance || 0;
             const netIncome = totalRev - totalExp;
 
             permanentAccounts.forEach(acct => {
                 let bal = acct.balance;
-                if (acct.code === 140) bal -= adjSupplies;
-                if (acct.code === 150) bal -= adjInsurance;
+                activeAdjustments.forEach(adj => {
+                    if (adj.crCode === acct.code) bal -= adj.amount;
+                });
                 if (acct.code === 310 && !isClosed) {
                     bal = acct.balance + netIncome - drawing;
                 }
