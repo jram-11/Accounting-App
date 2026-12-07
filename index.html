@@ -18,6 +18,10 @@
             body { background: white; color: black; }
         }
     </style>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2canvas CDN for visual image screenshots -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body class="bg-gray-100 min-h-screen text-gray-800 font-sans flex flex-col md:flex-row">
 
@@ -643,18 +647,31 @@
             renderSidebarLists();
         }
 
-        function saveCurrentTabSnapshot() {
-            const snapName = `${currentProjectName} - ${currentActiveTab.toUpperCase()} (${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})`;
-            savedSnapshots.push({
-                id: Date.now(),
-                name: snapName,
-                tab: currentActiveTab,
-                proj: currentProjectName
-            });
+        async function saveCurrentTabSnapshot() {
+            const activeSec = document.getElementById(`sec-${currentActiveTab}`);
+            if (!activeSec) return;
 
-            autoSaveState();
-            renderSidebarLists();
-            alert(`Saved snapshot of current ${currentActiveTab} tab!`);
+            try {
+                // Generate a visual image screenshot of the active tab content
+                const canvas = await html2canvas(activeSec, { scale: 0.5, logging: false, useCORS: true });
+                const imageDataUrl = canvas.toDataURL('image/png');
+
+                const snapName = `${currentProjectName} - ${currentActiveTab.toUpperCase()} (${new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})`;
+                savedSnapshots.push({
+                    id: Date.now(),
+                    name: snapName,
+                    tab: currentActiveTab,
+                    proj: currentProjectName,
+                    image: imageDataUrl
+                });
+
+                autoSaveState();
+                renderSidebarLists();
+                alert(`Saved visual image snapshot of current ${currentActiveTab} tab!`);
+            } catch (err) {
+                console.error('Screenshot capture failed:', err);
+                alert('Could not capture image screenshot.');
+            }
         }
 
         function renderSidebarLists() {
@@ -675,14 +692,36 @@
             if (savedSnapshots.length === 0) {
                 sContainer.innerHTML = `<span class="text-[11px] text-slate-500 italic">No saved snapshots yet</span>`;
             } else {
-                savedSnapshots.forEach(snap => {
+                savedSnapshots.forEach((snap, idx) => {
                     sContainer.innerHTML += `
-                        <div onclick="switchTab('${snap.tab}')" class="flex items-center justify-between text-[11px] text-slate-400 hover:text-white px-2 py-1 rounded hover:bg-slate-800 cursor-pointer transition">
-                            <span class="truncate">📌 ${snap.name}</span>
+                        <div class="group relative flex flex-col bg-slate-800/60 hover:bg-slate-800 rounded p-1.5 mb-1 cursor-pointer transition border border-slate-700/50">
+                            <div class="flex items-center justify-between text-[11px] text-slate-300 hover:text-white" onclick="restoreSnapshot('${snap.proj}', '${snap.tab}')">
+                                <span class="truncate font-medium">📷 ${snap.name}</span>
+                                <span class="text-[10px] text-blue-400 group-hover:underline">Restore</span>
+                            </div>
+                            ${snap.image ? `
+                                <div class="mt-1.5 overflow-hidden rounded border border-slate-700 bg-slate-900 h-20 flex items-center justify-center">
+                                    <img src="${snap.image}" class="object-cover w-full h-full opacity-80 hover:opacity-100 transition transform hover:scale-105" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')" title="Click to view full size" />
+                                </div>
+                            ` : ''}
                         </div>
                     `;
                 });
             }
+        }
+
+        function viewFullSnapshot(name, dataUrl) {
+            if (!dataUrl) return;
+            const win = window.open();
+            win.document.write(`
+                <html>
+                    <head><title>${name}</title></head>
+                    <body style="background:#111; color:#fff; text-align:center; font-family:sans-serif; padding:20px;">
+                        <h2>${name}</h2>
+                        <img src="${dataUrl}" style="max-width:100%; border:1px solid #44f; box-shadow:0 0 20px rgba(0,0,0,0.8); margin-top:10px;" />
+                    </body>
+                </html>
+            `);
         }
 
         // Export & Import JSON Backups
