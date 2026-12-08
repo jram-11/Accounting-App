@@ -351,8 +351,8 @@
                                 </div>
                             </div>
 
-                            <div class="flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-blue-800 bg-blue-50 px-2">
-                                <span>Net Income</span>
+                            <div id="stmt-net-income-box" class="flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-blue-800 bg-blue-50 px-2">
+                                <span id="stmt-net-income-label">Net Income</span>
                                 <span id="stmt-net-income">$0.00</span>
                             </div>
                         </div>
@@ -674,6 +674,56 @@
             }
         }
 
+        function deleteSnapshot(snapshotId, event) {
+            if (event) event.stopPropagation();
+            savedSnapshots = savedSnapshots.filter(s => s.id !== snapshotId);
+            autoSaveState();
+            renderSidebarLists();
+        }
+
+        function clearAllSnapshots() {
+            if (!savedSnapshots.length) return;
+            if (!confirm('Delete all saved tab snapshots?')) return;
+            savedSnapshots = [];
+            autoSaveState();
+            renderSidebarLists();
+        }
+
+        function viewFullSnapshot(name, dataUrl, event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            if (!dataUrl) {
+                alert('No screenshot image saved for this snapshot.');
+                return;
+            }
+
+            let modal = document.getElementById('snapshot-preview-modal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'snapshot-preview-modal';
+                modal.className = 'fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4';
+                modal.onclick = () => modal.classList.add('hidden');
+                modal.innerHTML = `
+                    <div class="bg-slate-900 text-white rounded-lg max-w-4xl w-full p-4 border border-slate-700 shadow-2xl" onclick="event.stopPropagation()">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
+                            <h3 id="snapshot-modal-title" class="text-sm font-bold truncate pr-4"></h3>
+                            <button onclick="document.getElementById('snapshot-preview-modal').classList.add('hidden')" class="text-slate-400 hover:text-white font-bold text-base px-2">✕</button>
+                        </div>
+                        <div class="max-h-[75vh] overflow-auto bg-slate-950 rounded p-2 flex items-center justify-center">
+                            <img id="snapshot-modal-img" src="" alt="Snapshot preview" class="max-w-full h-auto rounded" />
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+
+            document.getElementById('snapshot-modal-title').innerText = name;
+            document.getElementById('snapshot-modal-img').src = dataUrl;
+            modal.classList.remove('hidden');
+        }
+
         function renderSidebarLists() {
             const pContainer = document.getElementById('saved-projects-list');
             pContainer.innerHTML = '';
@@ -692,46 +742,29 @@
             if (savedSnapshots.length === 0) {
                 sContainer.innerHTML = `<span class="text-[11px] text-slate-500 italic">No saved snapshots yet</span>`;
             } else {
+                sContainer.innerHTML += `
+                    <div class="flex justify-end mb-1">
+                        <button type="button" onclick="clearAllSnapshots()" class="text-[10px] text-red-400 hover:text-red-300 underline">Clear All</button>
+                    </div>
+                `;
                 savedSnapshots.forEach((snap) => {
                     sContainer.innerHTML += `
-                        <div class="group relative flex flex-col bg-slate-800/60 hover:bg-slate-800 rounded p-1.5 mb-1 transition border border-slate-700/50">
-                            <div class="flex items-center justify-between text-[11px] text-slate-300">
-                                <span class="truncate font-medium cursor-pointer hover:text-white" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')" title="Click to view screenshot">📷 ${snap.name}</span>
-                                <button onclick="restoreSnapshot('${snap.proj}', '${snap.tab}')" class="text-[10px] bg-blue-600 hover:bg-blue-700 text-white px-1.5 py-0.5 rounded transition shadow" title="Switch to this project and tab">Restore</button>
+                        <div class="flex flex-col bg-slate-800/70 hover:bg-slate-800 rounded p-1.5 mb-1.5 transition border border-slate-700/60">
+                            <div class="flex items-center justify-between gap-1 text-[11px] text-slate-200">
+                                <button type="button" onclick="viewFullSnapshot('${snap.name.replace(/'/g, "\\'")}', '${snap.image || ''}', event)" class="truncate font-medium hover:text-white text-left flex-1" title="Click to view screenshot">
+                                    📷 ${snap.name}
+                                </button>
+                                <button type="button" onclick="deleteSnapshot(${snap.id}, event)" class="text-slate-400 hover:text-red-400 font-bold px-1" title="Delete snapshot">✕</button>
                             </div>
                             ${snap.image ? `
-                                <div class="mt-1.5 overflow-hidden rounded border border-slate-700 bg-slate-900 h-20 flex items-center justify-center cursor-pointer" onclick="viewFullSnapshot('${snap.name}', '${snap.image}')">
-                                    <img src="${snap.image}" class="object-cover w-full h-full opacity-80 hover:opacity-100 transition transform hover:scale-105" title="Click to view full size screenshot" />
+                                <div class="mt-1.5 overflow-hidden rounded border border-slate-700 bg-slate-900 h-20 flex items-center justify-center cursor-pointer" onclick="viewFullSnapshot('${snap.name.replace(/'/g, "\\'")}', '${snap.image}', event)">
+                                    <img src="${snap.image}" class="object-cover w-full h-full opacity-85 hover:opacity-100 transition" title="Click to view screenshot" />
                                 </div>
                             ` : ''}
                         </div>
                     `;
                 });
             }
-        }
-
-        function viewFullSnapshot(name, dataUrl) {
-            if (!dataUrl) return;
-            const win = window.open();
-            win.document.write(`
-                <html>
-                    <head><title>${name}</title></head>
-                    <body style="background:#111; color:#fff; text-align:center; font-family:sans-serif; padding:20px;">
-                        <h2>${name}</h2>
-                        <img src="${dataUrl}" style="max-width:100%; border:1px solid #44f; box-shadow:0 0 20px rgba(0,0,0,0.8); margin-top:10px;" />
-                    </body>
-                </html>
-            `);
-        }
-        // Export & Import JSON Backups
-        function exportProjectJSON() {
-            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(savedProjects, null, 2));
-            const downloadAnchor = document.createElement('a');
-            downloadAnchor.setAttribute("href", dataStr);
-            downloadAnchor.setAttribute("download", `${currentProjectName.replace(/\s+/g, '_')}_Backup.json`);
-            document.body.appendChild(downloadAnchor);
-            downloadAnchor.click();
-            downloadAnchor.remove();
         }
 
         function importProjectJSON(event) {
@@ -1528,10 +1561,22 @@
                 }
             });
 
-            const netIncome = totalRev - totalExp;
+           const netIncome = totalRev - totalExp;
             document.getElementById('stmt-total-expenses').innerText = `$${totalExp.toFixed(2)}`;
-            document.getElementById('stmt-net-income').innerText = `${netIncome < 0 ? '-' : ''}$${Math.abs(netIncome).toFixed(2)}`;
 
+            const netBox = document.getElementById('stmt-net-income-box');
+            const netLabel = document.getElementById('stmt-net-income-label');
+            const netVal = document.getElementById('stmt-net-income');
+
+            if (netIncome < 0) {
+                netLabel.innerText = 'Net Loss';
+                netVal.innerText = `$${Math.abs(netIncome).toFixed(2)}`;
+                netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-red-800 bg-red-50 px-2';
+            } else {
+                netLabel.innerText = 'Net Income';
+                netVal.innerText = `$${netIncome.toFixed(2)}`;
+                netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-blue-800 bg-blue-50 px-2';
+            }
             const assetContainer = document.getElementById('stmt-asset-rows');
             const liabContainer = document.getElementById('stmt-liab-rows');
             assetContainer.innerHTML = '';
