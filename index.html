@@ -1428,8 +1428,9 @@
             const tbody = document.getElementById('worksheet-body');
             tbody.innerHTML = '';
 
-            // Always display worksheet adjustments in the Adjustments columns
-            const activeAdjustments = worksheetAdjustments;
+            const isAdjusted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
+            // Once adjusting entries are posted to the ledger, they are already in the Trial Balance
+            const activeAdjustments = isAdjusted ? [] : worksheetAdjustments;
 
             let totTbDr = 0, totTbCr = 0;
             let totAdjDr = 0, totAdjCr = 0;
@@ -1454,9 +1455,9 @@
                     if (adj.crCode === acct.code) adjCr += adj.amount;
                 });
 
-                totTbDr += tbDr; 
+                totTbDr += tbDr;
                 totTbCr += tbCr;
-                totAdjDr += adjDr; 
+                totAdjDr += adjDr;
                 totAdjCr += adjCr;
 
                 let incDr = 0, incCr = 0, bsDr = 0, bsCr = 0;
@@ -1533,14 +1534,14 @@
             autoSaveState();
         }
 
-        // 8. FINANCIAL STATEMENTS (Chapter 7 - Reflects Work Sheet Adjustments)
         function renderStatements() {
             const revContainer = document.getElementById('stmt-revenue-rows');
             const expContainer = document.getElementById('stmt-expense-rows');
             revContainer.innerHTML = '';
             expContainer.innerHTML = '';
 
-            const activeAdjustments = worksheetAdjustments;
+            const isAdjusted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
+            const activeAdjustments = isAdjusted ? [] : worksheetAdjustments;
 
             let totalRev = 0, totalExp = 0;
 
@@ -1561,22 +1562,27 @@
                 }
             });
 
-           const netIncome = totalRev - totalExp;
+            const netIncome = totalRev - totalExp;
             document.getElementById('stmt-total-expenses').innerText = `$${totalExp.toFixed(2)}`;
 
             const netBox = document.getElementById('stmt-net-income-box');
             const netLabel = document.getElementById('stmt-net-income-label');
             const netVal = document.getElementById('stmt-net-income');
 
-            if (netIncome < 0) {
-                netLabel.innerText = 'Net Loss';
-                netVal.innerText = `$${Math.abs(netIncome).toFixed(2)}`;
-                netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-red-800 bg-red-50 px-2';
-            } else {
-                netLabel.innerText = 'Net Income';
-                netVal.innerText = `$${netIncome.toFixed(2)}`;
-                netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-blue-800 bg-blue-50 px-2';
+            if (netBox && netLabel && netVal) {
+                if (netIncome < 0) {
+                    netLabel.innerText = 'Net Loss';
+                    netVal.innerText = `$${Math.abs(netIncome).toFixed(2)}`;
+                    netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-red-800 bg-red-50 px-2';
+                } else {
+                    netLabel.innerText = 'Net Income';
+                    netVal.innerText = `$${netIncome.toFixed(2)}`;
+                    netBox.className = 'flex justify-between font-bold text-base border-t-2 border-b-2 py-2 text-blue-800 bg-blue-50 px-2';
+                }
+            } else if (netVal) {
+                netVal.innerText = `${netIncome < 0 ? '-' : ''}$${Math.abs(netIncome).toFixed(2)}`;
             }
+
             const assetContainer = document.getElementById('stmt-asset-rows');
             const liabContainer = document.getElementById('stmt-liab-rows');
             assetContainer.innerHTML = '';
@@ -1601,7 +1607,7 @@
 
             const capitalAcct = chartOfAccounts.find(a => a.code === 310) || { balance: 0 };
             const drawingAcct = chartOfAccounts.find(a => a.code === 320) || { balance: 0 };
-            
+
             const endingCapital = capitalAcct.balance + netIncome - drawingAcct.balance;
 
             document.getElementById('stmt-total-assets').innerText = `$${totalAssets.toFixed(2)}`;
@@ -1731,7 +1737,7 @@
 
             const isClosed = dailyJournalRecords.some(r => r.doc === 'Closing');
             const isAdjusted = dailyJournalRecords.some(r => r.doc === 'Adjusting');
-            const activeAdjustments = worksheetAdjustments;
+            const activeAdjustments = isAdjusted ? [] : worksheetAdjustments;
 
             const totalRev = chartOfAccounts.filter(a => a.type === 'Revenue').reduce((sum, a) => sum + a.balance, 0);
             const totalAdjExp = activeAdjustments.reduce((sum, adj) => sum + adj.amount, 0);
